@@ -1,0 +1,10 @@
+# Secrets (this repo is public)
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+.DS_Store
+Thumbs.db
