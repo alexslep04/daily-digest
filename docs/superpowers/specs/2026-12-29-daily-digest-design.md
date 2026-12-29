@@ -1,0 +1,149 @@
+# Daily Digest: design
+
+Date: 2026-12-29. Status: waiting for owner approval.
+Items marked **(call)** were chosen by the designer, not stated by the owner.
+
+## Intent
+
+One person wants to keep up with a changing set of interests (AI models and papers, US government, the Ukraine war, anything else) without watching feeds. They describe topics in plain words. Each morning and night an app reads many sources, merges the coverage, and sends a short summary to Telegram and a deeper one by email.
+
+## Goals
+
+- Any topic works, not only ones with a hand-picked source.
+- Topics can be changed in seconds, from a settings page or by texting a bot.
+- Each event appears once, as a summary combined from several sources, with source links underneath.
+- Runs unattended on the owner's Raspberry Pi.
+- The owner chooses the AI: their ChatGPT plan or a local model.
+
+## Non-goals for the first version
+
+Instant alerts, SMS, Twitter/X, multiple users, public hosting, a browsable archive.
+
+## Anti-goals
+
+- A wall of headlines, or the same story repeated.
+- Invented facts, numbers or benchmarks.
+- A digest that silently fails to arrive.
+- Secrets, topics or email addresses in the public repo.
+
+## Approaches considered
+
+1. **One self-contained app on the Pi (picked by the owner).** No hosting bill and one thing to run. The Pi must stay on, and the settings page needs Tailscale away from home.
+2. **Cloud-hosted.** Reachable anywhere, but several services to connect, possible monthly cost, and more work to move to the Pi.
+3. **Topics file on GitHub, run on a schedule.** Quickest, but no settings page and topics would be public.
+
+## What the owner sees
+
+### Settings page
+
+- **Topics:** name; a plain-words note that acts as the filter; Morning and Night checkboxes; Email and Telegram checkboxes; pause; delete. The sources chosen for a topic are shown and can be edited.
+- **Schedule:** morning time, night time, time zone. Defaults 7:00 and 20:00, using the Pi's time zone **(call)**.
+- **AI:** connect ChatGPT or enter a local model's address; pick a model; Test button.
+- **Delivery:** email settings and both Telegram bots, each with a Test button.
+- **Status:** last run per digest, any errors, and "Send a digest now", which counts as a real digest, so its events are not repeated in the next one **(call)**.
+
+The page has one owner password **(call)**. It is reachable on home wifi and, optionally, through Tailscale. It is never exposed to the public internet.
+
+### Telegram: two bots, two chats
+
+- **News bot** only sends digests, plus failure notices.
+- **Editor bot** only changes topics: add, edit, pause, resume, delete, morning/night and email/Telegram. Schedule, AI and delivery settings stay on the settings page **(call)**. The owner writes normally: "add Ukraine war, major developments only", "pause AI papers", "send US government only at night". It replies with the exact change and Confirm / Cancel buttons, and nothing changes until Confirm.
+- `/topics`, `/pause <name>` and `/resume <name>` work without the AI, so basic control survives an AI outage.
+- Both bots are created once with Telegram's BotFather. The owner links each by sending it a one-time code shown on the settings page. After that, messages from any other account are ignored.
+- The app fetches messages from Telegram itself, so the Pi needs no open port. Both bots run inside the same app.
+
+### Telegram digest (brief)
+
+Grouped by topic. One to three sentences per event, then `Sources: Reuters · AP · White House` with each name linked. A topic with nothing new says "Nothing major since the last digest." Digests over Telegram's message size limit are split between events.
+
+### Email digest (in depth)
+
+The same events in the same order. One or two paragraphs each: what happened, background, why it matters, where sources disagree, then sources. The full digest is the formatted body, and the same content is attached as `digest-YYYY-MM-DD-morning.md` (or `-night.md`).
+
+## How a digest is made
+
+1. **Collect.** For each topic due in this digest, fetch its sources for the period since that topic's last successful digest. The first run looks back 24 hours; the maximum is 72 hours **(call)**. Topics share downloads.
+2. **Trim.** Remove duplicate links and near-identical titles. Keep the newest 80 items per topic **(call)**.
+3. **Choose.** The AI receives titles and previews plus the topic note. It groups items about the same event and picks up to five events, most important first. Fewer is fine, and none is a valid answer.
+4. **Read.** Fetch the text of up to four sources per event, preferring different outlets and including an official page when there is one.
+5. **Write.** The AI writes the brief and in-depth versions together from that text only, so the two agree.
+6. **Check.** Source links come from collected items, never from AI-written text. A reply in the wrong shape is retried once.
+7. **Send and record.** Remember each event for 14 days. A later digest repeats an event only if something new happened, and says what changed.
+
+Writing rules: use only the supplied text; attribute claims; state disagreement. Benchmarks appear only when a source reports them, labelled as the company's own or independent. If only headlines were readable, keep to what they say.
+
+## Sources
+
+Checked from the owner's PC on 2026-12-29:
+
+| Source | Result | Use |
+|---|---|---|
+| BBC, Guardian, Kyiv Independent, TechCrunch, Ars Technica, White House, Hugging Face blog | Full text readable | Main reading sources |
+| NPR, Al Jazeera | Feed works; the one page tried had little text | Test further |
+| Bing News search feed | About 12 results per search, direct links; many point to MSN, whose pages had no readable text | Any-topic search |
+| Google News search feed | 100 results for Ukraine, but links do not lead to the article | Any-topic discovery: headline and outlet only |
+| Politico, New York Times | Article page refused (403) | Headline and preview only |
+| Hugging Face trending models and daily papers, arXiv, Hacker News, Federal Register, OpenAI news | Working | Specialist sources |
+| Reddit's LocalLLaMA feed | 404 | Left out |
+
+The app ships with a catalog of tested feeds, each described by subject. When a topic is added, the AI writes two to four search phrases and picks matching catalog feeds. Every topic also uses both news searches, so none depends on the catalog. The owner can add any feed address by hand. The app does not bypass paywalls or blocks.
+
+## AI connection
+
+Everything goes through one small internal interface: instructions and data in, checked JSON out. Two connections ship:
+
+1. **ChatGPT plan, using OpenAI's "Sign in with ChatGPT".** Another private project of the owner's already implements this: sign-in, encrypted session, token refresh, model list and streaming. Adapt that code, including its tests. The adapted copy becomes public with this repo, so check it for personal details first. It uses the ChatGPT plan's limits, not API billing.
+2. **Local model, or any service with an OpenAI-compatible API.** The owner enters an address, a model name and an optional key. This covers Ollama and LM Studio.
+
+There is no automatic switch between them **(call)**: a failure is reported, not hidden.
+
+Known limits:
+
+- In that project, sign-in, saved sessions and the model list worked, but a complete reply was never confirmed because the account hit its five-hour limit. Confirm this first.
+- OpenAI documents plan use for "personal projects that run locally" and for open-source apps on a self-hosted VM. It does not mention a Raspberry Pi or scheduled runs. The owner should accept this uncertainty; the local connection is the fallback.
+- Sign-in returns to `127.0.0.1` on the computer running the browser. For the Pi, a setup command opens an SSH tunnel from the owner's PC so the return reaches the Pi. The Pi then holds its own session, and no token file is copied.
+- Plus plans share a five-hour limit across apps. A run hitting it retries later (see Failures).
+- A Pi is likely too weak for a useful local model. A local model would normally run on the owner's PC, which must be on at digest times.
+
+## When things fail
+
+- A source fails: skip it and note it on the status page.
+- The AI fails or is over its limit: retry after 15, 60 and 180 minutes, then send a notice through the news bot and let the next digest cover the period. For a ChatGPT limit, wait for the reset time instead when OpenAI supplies one.
+- One delivery channel fails: the other still goes out. Retry only the failed one with the same content.
+- The Pi was off at digest time: on startup, send the missed digest if it is under four hours late **(call)**; otherwise the next one covers the period.
+- The Pi or home internet is down: nothing can be sent until it returns, and then the app reports what was missed.
+- A restart mid-run never sends the same digest twice on a channel that already confirmed it.
+
+## Security
+
+- The repo is public. Secrets, topics, addresses and the database live in a data folder outside the repo.
+- Article text is untrusted. It is passed to the AI as data; the summarising AI has no tools and cannot change settings.
+- Fetching refuses private and local network addresses, limits size and time, and strips HTML. The local AI address is a separate, owner-entered setting.
+- Text is escaped before it goes into email, Telegram or the settings page.
+
+## How it is built (calls)
+
+- Python 3.12+, FastAPI, SQLite, server-rendered pages with little JavaScript. This matches the owner's other project, so its ChatGPT code carries over.
+- One process holds the page, scheduler and both bots. Run directly on Windows for development, and with Docker Compose on the Pi (64-bit OS), restarting on boot.
+- Email goes out by SMTP. A Gmail account with an app password is the documented setup.
+- Assumed target: the Raspberry Pi 5 with 4 GB described in the other project's notes.
+
+## Build order
+
+1. Prove the risky parts: one complete ChatGPT reply, and readable text for real topics. If ChatGPT does not work, continue with the OpenAI-compatible connection.
+2. Produce a digest from the command line, saved as a file.
+3. Email and the news bot, then schedule and failure handling.
+4. Settings page.
+5. Editor bot.
+6. Move to the Pi, including sign-in there.
+
+## Done when
+
+- The three example topics produce useful morning and night digests for a week from the Pi, with none missed silently.
+- Adding, editing and pausing a topic works from the page and from the editor bot.
+- Both AI connections pass the Test button and can produce a digest.
+- Automated tests cover grouping, repeat handling, retries, formatting and bot permissions, using saved articles and a fake AI.
+
+## Left to the builder
+
+Database layout, page styling, prompt wording, text-extraction and scheduling libraries, and the starting feed catalog beyond the sources above.
