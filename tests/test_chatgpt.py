@@ -109,3 +109,15 @@ def test_429_reports_limit_and_reset_time(service):
         ai.complete("x", "y")
     assert e.value.kind == "limit"
     assert 55 < e.value.retry_at.timestamp() - time.time() <= 60
+
+
+def test_exact_model_is_used_without_default_lookup(service):
+    ai, replies, calls = service
+    settings = ai.store.load()
+    settings.ai.model = "second-v2"
+    ai.store.save(settings)
+    replies["/v1/responses"] = httpx.Response(200, text=
+        'data: {"type":"response.output_text.delta","delta":"OK"}\n\n'
+        'data: {"type":"response.completed"}\n\n')
+    assert ai.complete("x", "y") == "OK"
+    assert len(calls) == 1 and json.loads(calls[0].content)["model"] == "second-v2"

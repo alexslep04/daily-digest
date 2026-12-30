@@ -66,6 +66,13 @@ class Compatible:
         self.key = key
         self.client = client or httpx.Client(timeout=120)
 
+    def models(self) -> list[str]:
+        headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
+        with api_errors():
+            response = self.client.get(self.config.base_url.rstrip("/") + "/models",
+                                       headers=headers, timeout=8)
+            return [row["id"] for row in check(response).json()["data"] if row.get("id")]
+
     def complete(self, instructions: str, data: str) -> str:
         if not self.config.base_url or not self.config.model:
             raise AIError("disconnected")

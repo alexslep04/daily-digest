@@ -120,3 +120,30 @@ def test_link_paste_cleanup(app, monkeypatch):
                                           bot="editor", token=" \u200b123:synthetic\ufeff "))
     api.assert_called_once_with("123:synthetic")
     assert "synthetic" not in r.text
+
+
+def test_model_picker_loads_and_remembers_exact_id(app, monkeypatch):
+    client = login(app)
+    store = app.state.store
+    store.set_secret("chatgpt_session", "test-session")
+    monkeypatch.setattr(web.ChatGPT, "models", lambda self: ["first", "second-v2"])
+    page = client.get("/ai")
+    assert '<select name="model"' in page.text
+    assert 'value="second-v2"' in page.text
+    client.post("/ai", data=dict(csrf=csrf(client, "/ai"), version=0, action="set_ai",
+                                 kind="chatgpt", model="second-v2"))
+    assert store.load().ai.model == "second-v2"
+    assert 'value="second-v2" selected' in client.get("/ai").text
+    monkeypatch.setattr(web.ChatGPT, "models", Mock(side_effect=web.AIError("timeout")))
+    fallback = client.get("/ai").text
+    assert "Could not load" in fallback and 'value="second-v2" selected' in fallback
+
+
+def test_compatible_picker_and_manual_entry(app, monkeypatch):
+    client = login(app)
+    monkeypatch.setattr(web, "connect", lambda store: Mock(models=lambda: ["provider/model"]))
+    client.post("/ai", data=dict(csrf=csrf(client, "/ai"), version=0, action="set_ai",
+                                 kind="compatible", base_url="https://example.org/v1",
+                                 model="", custom_model="manual-id"))
+    assert app.state.store.load().ai.model == "manual-id"
+    assert 'value="provider/model"' in client.get("/ai").text

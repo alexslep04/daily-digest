@@ -86,12 +86,18 @@ def _change(form):
     action = form["action"]
     target = form.get("target")
     fields = {"set_schedule": ("morning", "night", "timezone"),
-              "set_ai": ("kind", "model", "base_url"),
               "set_email": ("username", "to", "host", "port"),
               "add_source": ("name", "feed_url"),
               "block_source": ("feed_url",), "remove_source": ("feed_url",),
               "delete_topic": ()}
-    if action in ("add_topic", "edit_topic"):
+    if action == "set_ai":
+        values = dict(kind=form["kind"], model=form["model"])
+        if form["kind"] == "compatible":
+            values["base_url"] = form["base_url"].strip()
+            values["model"] = form.get("custom_model", "").strip() or form["model"]
+            if not values["base_url"] or not values["model"]:
+                raise ValueError()
+    elif action in ("add_topic", "edit_topic"):
         values = dict(name=form["name"], note=form["note"],
                       subtopics=[v.strip() for v in form.get("subtopics", "").splitlines() if v.strip()])
         for key in ("morning", "night", "email", "telegram", "paused"):
@@ -109,8 +115,6 @@ def _action(app, form):
     if action == "disconnect":
         ChatGPT(store).disconnect()
         return "Disconnected."
-    if action == "models":
-        return ChatGPT(store).models()
     if action == "test_ai":
         if connect(store).complete("Respond exactly with OK.", "Test").strip() != "OK":
             raise AIError("invalid")
@@ -159,7 +163,7 @@ def _action(app, form):
     change = _change(form)
     old = store.load()
     apply_change(store, change, int(form["version"]))
-    if action == "set_ai":
+    if action == "set_ai" and form["kind"] == "compatible":
         if form.get("ai_key"):
             store.set_secret("ai_key", form["ai_key"])
         elif old.ai.base_url != form["base_url"].strip():
@@ -220,14 +224,26 @@ def create_app(store):
             sid, csrf = secrets.token_urlsafe(), secrets.token_urlsafe()
             sessions[sid] = (csrf, now + 900, False)
 
-        def render(message="", status=200, models=None):
+        def render(message="", status=200):
             data = dict(page=page, pages=PAGES, csrf=csrf, setup=bool(app.state.setup),
-                        message=message, models=models or [])
+                        message=message, models={})
             if owner and page in PAGES:
                 flags = {k: bool(store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}
                 runs = sorted(store.runs().values(), key=lambda r: r["started"], reverse=True)
-                data.update(s=store.load(), flags=flags, runs=runs)
+                settings = store.load()
+                data.update(s=settings, flags=flags, runs=runs)
+                if page == "ai":
+                    providers = {}
+                    if flags["chatgpt_session"]:
+                        providers["chatgpt"] = ChatGPT(store)
+                    if settings.ai.kind == "compatible" and settings.ai.base_url:
+                        providers["compatible"] = connect(store)
+                    for kind, provider in providers.items():
+                        try:
+                            data["models"][kind] = provider.models()
+                        except AIError:
+                            data["models"][kind] = []
             response = templates.TemplateResponse(request=request, name="page.html", context=data,
                                                   status_code=status)
             response.set_cookie("digest", sid, httponly=True, samesite="lax")
@@ -271,8 +287,6 @@ def create_app(store):
             return render("Could not save. Check the fields and reload if settings changed.", 400)
         if isinstance(result, RedirectResponse):
             return result
-        if isinstance(result, list):
-            return render(models=result)
         return render(result)
 
     @app.api_route("/{page}", methods=["GET", "POST"])
