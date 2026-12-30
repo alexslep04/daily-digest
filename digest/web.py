@@ -1,3 +1,4 @@
+import re
 import secrets
 import threading
 from contextlib import asynccontextmanager
@@ -13,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .ai import AIError, connect
 from .chatgpt import ChatGPT
-from .deliver import Bot, DeliveryError, send_email
+from .deliver import Bot, DeliveryError, TelegramError, send_email
 from .pipeline import Digest, Section
 from .scheduler import Scheduler, send_now
 from .settings import Change, Topic, apply_change
@@ -126,13 +127,16 @@ def _action(app, form):
         if bot not in ("news", "editor"):
             raise ValueError()
         if action == "issue":
-            token = form.get("token", "").strip() or store.get_secret(bot + "_token")
+            pasted = re.sub(r"[\s\u200b-\u200f\ufeff]", "", form.get("token", ""))
+            token = pasted or store.get_secret(bot + "_token")
             if not token:
-                raise ValueError()
+                raise TelegramError("Enter this bot's token from BotFather first.")
+            if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+                raise TelegramError("The token format looks incomplete. Paste only the bot ID, colon and secret from BotFather, without a URL or quotes.")
             info = Bot(token).call("getMe")
             other = "editor" if bot == "news" else "news"
             if token == store.get_secret(other + "_token"):
-                raise ValueError()
+                raise TelegramError("This token belongs to the other bot. Use a different token for each bot.")
             if token != store.get_secret(bot + "_token"):
                 for suffix in ("_offset", "_chat"):
                     store.set_secret(bot + suffix, None)
@@ -259,6 +263,8 @@ def create_app(store):
             return RedirectResponse("/login", 303)
         try:
             result = _action(app, form)
+        except TelegramError as exc:
+            return render(exc.reason, 400)
         except (AIError, DeliveryError):
             return render("Connection failed. Check the saved settings and try again.", 400)
         except (ValueError, KeyError):

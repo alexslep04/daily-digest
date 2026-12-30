@@ -83,7 +83,7 @@ def test_bot_forms(app, monkeypatch):
     api = Mock()
     monkeypatch.setattr(web, "Bot", lambda key: api)
     api.call.return_value = {"username": "testbot"}
-    form = dict(csrf=token, bot="news", action="issue", token="dummy")
+    form = dict(csrf=token, bot="news", action="issue", token="123:dummy")
     r = client.post("/delivery", data=form)
     code = re.search("Send ([a-f0-9]+) to", r.text)[1]
     api.call.return_value = [
@@ -92,3 +92,31 @@ def test_bot_forms(app, monkeypatch):
     assert "Linked." in client.post("/delivery", data=dict(form, action="check")).text
     assert app.state.store.get_secret("news_chat") == "7"
     assert "dummy" not in r.text
+
+
+@pytest.mark.parametrize("status,expected", [(401, "rejected"), (429, "rate limit"),
+                                             (503, "unavailable"), (0, "timed out")])
+def test_link_failure_is_specific_and_private(app, monkeypatch, status, expected):
+    import httpx
+    client = login(app)
+    def respond(url, **kwargs):
+        if not status:
+            raise httpx.ReadTimeout(url)
+        return httpx.Response(status, request=httpx.Request("POST", url), text=url)
+    monkeypatch.setattr(httpx, "post", respond)
+    secret = "123:synthetic"
+    r = client.post("/delivery", data=dict(csrf=csrf(client, "/delivery"), action="issue",
+                                          bot="news", token=secret))
+    assert expected in r.text and secret not in r.text
+    assert app.state.store.get_secret("news_token") is None
+
+
+def test_link_paste_cleanup(app, monkeypatch):
+    client = login(app)
+    api = Mock()
+    api.return_value.call.return_value = {"username": "example"}
+    monkeypatch.setattr(web, "Bot", api)
+    r = client.post("/delivery", data=dict(csrf=csrf(client, "/delivery"), action="issue",
+                                          bot="editor", token=" \u200b123:synthetic\ufeff "))
+    api.assert_called_once_with("123:synthetic")
+    assert "synthetic" not in r.text

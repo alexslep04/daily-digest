@@ -35,6 +35,12 @@ def send_email(store, d):
         raise DeliveryError("Email") from None
 
 
+class TelegramError(DeliveryError):
+    def __init__(self, reason):
+        super().__init__("Telegram")
+        self.reason = reason
+
+
 class Bot:
     def __init__(self, token, client=None):
         self.token = token
@@ -44,13 +50,26 @@ class Bot:
         try:
             response = self.client.post(f"https://api.telegram.org/bot{self.token}/{method}",
                                         json=params, timeout=45)
-            response.raise_for_status()
+            if response.status_code in (401, 404):
+                raise TelegramError("Telegram rejected the bot token. Copy the complete current token from BotFather, including the digits before the colon.")
+            if response.status_code == 429:
+                raise TelegramError("Telegram's rate limit was reached. Wait a few minutes and try again.")
+            if response.status_code == 409:
+                raise TelegramError("Another connection is receiving this bot's updates. Check for another running bot or webhook.")
+            if response.status_code >= 500:
+                raise TelegramError("Telegram is temporarily unavailable. Try again shortly.")
+            if response.is_error:
+                raise TelegramError(f"Telegram declined the request (HTTP {response.status_code}).")
             data = response.json()
             if data["ok"]:
                 return data["result"]
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+        except httpx.TimeoutException:
+            raise TelegramError("The request to Telegram timed out. Try again.") from None
+        except httpx.HTTPError:
+            raise TelegramError("Could not reach Telegram. Check your internet connection.") from None
+        except (httpx.InvalidURL, ValueError, KeyError, TypeError):
             pass
-        raise DeliveryError("Telegram")
+        raise TelegramError("Telegram returned an unexpected response. Try again.")
 
 
 def send_telegram(store, d, start_at=0, progress=None):
