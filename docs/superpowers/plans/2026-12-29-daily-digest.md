@@ -62,7 +62,7 @@
 
 Actions: `add_topic`, `edit_topic`, `delete_topic`, `add_source`, `remove_source`, `block_source`, `set_schedule`, `set_ai`, `set_email`. Pause is `edit_topic` with `paused`. Secret names: `email_password`, `ai_key`, `news_token`, `editor_token`, `page_password` (stored hashed with scrypt), `chatgpt_session`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```python
 def test_defaults(store):
@@ -90,10 +90,10 @@ def test_secret_not_readable_in_database_file(store):
     assert b'hunter2secret' not in store.db_path.read_bytes()
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_settings.py -v`. Expected: FAIL on import.
-- [ ] **Step 3:** Implement. Settings are one versioned JSON row. Secrets are encrypted with Fernet using a key file in the data folder, created with owner-only permissions. SQLite uses WAL mode.
-- [ ] **Step 4:** Run the same tests. Expected: PASS.
-- [ ] **Step 5:** Commit `Add settings and storage`.
+- [x] **Step 2:** Run `pytest tests/test_settings.py -v`. Expected: FAIL on import.
+- [x] **Step 3:** Implement. Settings are one versioned JSON row. Secrets are encrypted with Fernet using a key file in the data folder, created with owner-only permissions. SQLite uses WAL mode.
+- [x] **Step 4:** Run the same tests. Expected: PASS.
+- [x] **Step 5:** Commit `Add settings and storage`.
 
 ### Task 2: AI connections, and proof that ChatGPT replies
 

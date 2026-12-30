@@ -8,3 +8,11 @@
 
 .DS_Store
 Thumbs.db
+
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+*.db*
+.daily-digest/
+*.key
