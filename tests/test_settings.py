@@ -65,3 +65,9 @@ def test_secret_not_readable_in_database_file(store, tmp_path):
     assert store.verify_password(value)
     assert not store.verify_password("incorrect")
     assert store.get_secret("page_password") != value
+
+
+def test_topic_filter_change_refreshes_search(store):
+    apply_change(store, Change("add_topic", None, dict(name="Test", phrases=["old"], sites=["old"])))
+    s = apply_change(store, Change("edit_topic", "Test", dict(note="new focus")))
+    assert not s.topics[0].phrases and not s.topics[0].sites

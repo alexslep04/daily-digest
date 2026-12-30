@@ -197,7 +197,7 @@ def test_blocked_source_never_returns(net): ...
 
 Method: trim to 80 with no outlet above a third when others exist; the AI picks events by item number; read up to 4 differing outlets; the AI writes `brief` (1 to 3 sentences) and `detail` (1 to 2 paragraphs) in one reply. Recent events are supplied so it can skip repeats or set `update` and say what changed. The spec's writing rules go into the instructions verbatim. Article text is passed as labelled data.
 
-- [ ] **Step 1: Write failing tests** with a fake AI:
+- [x] **Step 1: Write failing tests** with a fake AI:
 
 ```python
 def test_quiet_topic_has_empty_section(): ...
@@ -211,10 +211,10 @@ def test_lookback_is_24h_first_then_since_last_capped_at_72h(): ...
 def test_headline_only_event_tells_ai_text_is_missing(): ...
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_pipeline.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement. `remember` runs only after a delivery succeeds (Task 6).
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5:** Commit `Build digests`.
+- [x] **Step 2:** Run `pytest tests/test_pipeline.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement. `remember` runs only after a delivery succeeds (Task 6).
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit `Build digests`.
 
 ### Task 5: Formats and delivery
 

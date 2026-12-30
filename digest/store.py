@@ -1,4 +1,6 @@
-﻿import csv
+import csv
+import json
+from datetime import UTC, datetime
 import hashlib
 import hmac
 import os
@@ -41,6 +43,9 @@ class Store:
         self.cipher = Fernet(_key(folder / "digest.key"))
         with closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE IF NOT EXISTS seen (url TEXT PRIMARY KEY)")
+            db.execute("""CREATE TABLE IF NOT EXISTS history
+                       (topic INTEGER, stamp REAL, events TEXT, PRIMARY KEY(topic, stamp))""")
             db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, body TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value BLOB)")
             db.execute("INSERT OR IGNORE INTO settings VALUES (1, ?)", (Settings().model_dump_json(),))
@@ -83,3 +88,30 @@ class Store:
             return False
         salt, digest = saved.split(".")
         return hmac.compare_digest(digest, _hash(password, bytes.fromhex(salt)))
+
+    def seen(self, url):
+        with closing(sqlite3.connect(self.db_path)) as db:
+            return bool(db.execute("SELECT 1 FROM seen WHERE url=?", (url,)).fetchone())
+
+    def last_success(self, topic_id):
+        with closing(sqlite3.connect(self.db_path)) as db:
+            stamp = db.execute("SELECT max(stamp) FROM history WHERE topic=?", (topic_id,)).fetchone()[0]
+            return datetime.fromtimestamp(stamp, UTC) if stamp is not None else None
+
+    def recent_events(self, topic_id, now=None):
+        cutoff = (now or datetime.now(UTC)).timestamp() - 14 * 86400
+        with closing(sqlite3.connect(self.db_path)) as db:
+            rows = db.execute("SELECT events FROM history WHERE topic=? AND stamp>=? ORDER BY stamp DESC",
+                              (topic_id, cutoff))
+            return [event for row in rows for event in json.loads(row[0])]
+
+    def remember(self, digest):
+        stamp = digest.created.timestamp()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("DELETE FROM history WHERE stamp < ?", (stamp - 14 * 86400,))
+            db.executemany("INSERT OR IGNORE INTO seen VALUES (?)", [(url,) for url in digest.undated])
+            for section in digest.sections:
+                events = [dict(headline=e.headline, brief=e.brief, urls=[i.url for i in e.sources])
+                          for e in section.events]
+                db.execute("INSERT OR REPLACE INTO history VALUES (?, ?, ?)",
+                           (section.topic.id, stamp, json.dumps(events)))

@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
 from datetime import time
 from typing import TYPE_CHECKING, Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -139,6 +139,9 @@ def _updated(settings: Settings, change: Change) -> Settings:
         if action == "edit_topic":
             if values.keys() & {"id", "sources"}:
                 raise InvalidChange("Use source actions to change feeds")
+            if any(k in values and values[k] != topic[k] for k in ("name", "note")):
+                topic.update(phrases=[], sites=[], specialists=[])
+                topic["sources"] = [s for s in topic["sources"] if s["blocked"] or s["origin"] == "owner"]
             topic.update(values)
         elif action == "delete_topic":
             if values:
