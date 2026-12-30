@@ -58,23 +58,23 @@ The settings page and the editor bot use the same code to check and save setting
 
 ### Telegram digest (brief)
 
-Grouped by topic. One to three sentences per event, then `Sources: Reuters · AP · White House` with each name linked. A topic with nothing new says "Nothing major since the last digest." Digests over Telegram's message size limit are split between events.
+Grouped by topic. One sentence per event, then `Sources: Reuters · AP · White House` with each name linked. A topic with nothing new says "Nothing major since the last digest." Digests over Telegram's message size limit are split between events.
 
 ### Email digest (in depth)
 
-The same events in the same order. One or two paragraphs each: what happened, background, why it matters, where sources disagree, then sources. The full digest is the formatted body, and the same content is attached as `digest-YYYY-MM-DD-morning.md` (or `-night.md`).
+The same events in the same order. One concise, neutral paragraph per event covering what happened, background, why it matters, where sources disagree, then sources. The full digest is the formatted body, and the same content is attached as `digest-YYYY-MM-DD-morning.md` (or `-night.md`).
 
 ## How a digest is made
 
 1. **Collect.** For each topic due in this digest, fetch its sources for the period since that topic's last successful digest. The first run looks back 24 hours; the maximum is 72 hours **(call)**. Topics share downloads.
-2. **Trim.** Remove duplicate links and near-identical titles. Keep the newest 80 items per topic **(call)**.
-3. **Choose.** The AI receives titles and previews plus the topic note. It groups items about the same event and picks up to five events, most important first. Fewer is fine, and none is a valid answer.
-4. **Read.** Fetch the text of up to four sources per event, preferring different outlets and including an official page when there is one.
+2. **Trim.** Remove duplicate links and near-identical titles within each outlet. Keep the newest 80 items per topic **(call)**.
+3. **Choose.** The AI receives titles and previews plus the topic note. It groups items about the same event and shortlists up to five candidates, prioritizing substantive developments with broad recent coverage. Publish at most three per topic. Fewer is fine, and none is a valid answer.
+4. **Read.** Search again for specific events when needed. Require full articles from at least three distinct outlets and aim for five. Exclude copied reports, teasers and unrelated pages.
 5. **Write.** The AI writes the brief and in-depth versions together from that text only, so the two agree.
 6. **Check.** Source links come from collected items, never from AI-written text. A reply in the wrong shape is retried once.
 7. **Send and record.** Remember each event for 14 days. A later digest repeats an event only if something new happened, and says what changed.
 
-Writing rules: use only the supplied text; attribute claims; state disagreement. Benchmarks appear only when a source reports them, labelled as the company's own or independent. If only headlines were readable, keep to what they say.
+Writing rules: use only the supplied text; attribute claims; state disagreement. Benchmarks appear only when a source reports them, labelled as the company's own or independent. Lead with the event, its context and impact. Avoid centering the story on quotes. Headlines and previews are for discovery only.
 
 ## Sources
 
@@ -85,7 +85,7 @@ How a topic gets its sources:
 1. When a topic is added, the AI writes two to four search phrases and names outlets and official sites that cover it.
 2. Every digest searches the wider news (Google News and Bing News) with those phrases. This always runs, whatever outlets were found earlier.
 3. For outlets that keep appearing in the results, and those the AI named, the app looks for the outlet's own feed and tests whether its articles are readable. Working ones are added to that topic. Ones that stop working or stop being relevant are dropped.
-4. When a search result gives only a headline, the app looks for the same story in that outlet's feed to get the full article. If it cannot, it uses the headline and preview.
+4. When a search result gives only a headline, the app looks for the same story in that outlet's feed to get the full article. If it cannot find the full text, the item cannot be cited or used to write the summary.
 5. Specialist sources, such as Hugging Face and arXiv for AI or the Federal Register for US government, are used only for topics they fit.
 
 The owner can see, add, remove or block a topic's sources, but never has to. No outlet may supply more than about a third of the items considered, when others are available **(call)**. The app does not bypass paywalls or blocks.

@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import sys
 import time
 import webbrowser
@@ -58,10 +58,14 @@ def main():
     commands.add_parser("login")
     commands.add_parser("ask").add_argument("prompt")
     commands.add_parser("sources").add_argument("topic")
+    commands.add_parser("preview").add_argument("slot", choices=("morning", "night"))
     args = parser.parse_args()
     store = Store()
     try:
-        if args.command == "sources":
+        if args.command == "preview":
+            from .render import preview
+            preview(store, connect(store), args.slot, store.db_path.parent)
+        elif args.command == "sources":
             from .sources import report
             report(connect(store), args.topic)
         elif args.command == "login":

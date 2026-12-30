@@ -16,7 +16,7 @@
 - ChatGPT sign-in is written fresh from OpenAI's public docs. Copy no code from other projects and name none.
 - No fixed source list. No feed address is hard-coded except the search and specialist sources in Task 3.
 - Source links come from collected items, never from AI text.
-- Defaults: 07:00, 20:00, host time zone; first run looks back 24 h, maximum 72 h; 80 items per topic; 5 events per topic; 4 sources per event; events remembered 14 days.
+- Defaults: 07:00, 20:00, host time zone; first run looks back 24 h, maximum 72 h; 80 items per topic; up to 3 events per topic; 3 to 5 distinct outlets with full articles per event; events remembered 14 days.
 - Works on Windows and 64-bit Raspberry Pi OS.
 - Tests use saved data and a fake AI, and never touch the network. Live checks are separate commands.
 
@@ -195,20 +195,20 @@ def test_blocked_source_never_returns(net): ...
   - `build(store, ai, slot, now: datetime) -> Digest`
   - `Store.remember(digest)`, `Store.recent_events(topic_id)`, `Store.seen(url) -> bool`
 
-Method: trim to 80 with no outlet above a third when others exist; the AI picks events by item number; read up to 4 differing outlets; the AI writes `brief` (1 to 3 sentences) and `detail` (1 to 2 paragraphs) in one reply. Recent events are supplied so it can skip repeats or set `update` and say what changed. The spec's writing rules go into the instructions verbatim. Article text is passed as labelled data.
+Method: trim to 80 with no outlet above a third when others exist; the AI picks events by item number; rank major developments by breadth of recent coverage and search again when needed. Require 3 distinct outlets with full articles and aim for 5. The AI writes `brief` (one sentence) and `detail` (one compact paragraph) in one reply. Recent events are supplied so it can skip repeats or set `update` and say what changed. Apply the owner's December 30 editorial feedback to the writing instructions. Article text is passed as labelled data.
 
 - [x] **Step 1: Write failing tests** with a fake AI:
 
 ```python
 def test_quiet_topic_has_empty_section(): ...
-def test_never_more_than_five_events(): ...
+def test_never_more_than_three_events(): ...
 def test_unknown_item_numbers_ignored(): ...            # AI returns item 999: no crash, no made-up link
 def test_same_story_in_two_topics_appears_once(): ...   # first topic keeps it
 def test_undated_item_considered_once(): ...            # second build does not offer it to the AI
 def test_repeat_skipped_and_update_marked(): ...
 def test_one_outlet_cannot_fill_the_list(): ...
 def test_lookback_is_24h_first_then_since_last_capped_at_72h(): ...
-def test_headline_only_event_tells_ai_text_is_missing(): ...
+def test_headline_only_event_is_excluded(): ...
 ```
 
 - [x] **Step 2:** Run `pytest tests/test_pipeline.py -v`. Expected: FAIL.
@@ -224,7 +224,7 @@ def test_headline_only_event_tells_ai_text_is_missing(): ...
 - Consumes: `Digest`, `EmailConfig`, `Store`
 - Produces: `telegram_messages(d) -> list[str]`, `markdown(d) -> str`, `email_html(d) -> str`, `send_email(store, d)`, `send_telegram(store, d, start_at=0) -> int`, `Bot(token).call(method, **params) -> dict`, `DeliveryError`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```python
 def test_telegram_escapes_headlines():
@@ -237,11 +237,11 @@ def test_script_in_article_is_not_html_in_email(): ...
 def test_token_never_in_error_text(): ...
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_render.py tests/test_deliver.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement. Telegram uses HTML mode with link previews off; `start_at` resumes a partly sent digest. Email uses `smtplib` with STARTTLS. Add `python -m digest preview morning`, which saves both formats to the data folder without sending.
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5: Live check:** run `preview` with the three example topics and show the owner the result before going on. Their reaction decides prompt changes.
-- [ ] **Step 6:** Commit `Format and send digests`.
+- [x] **Step 2:** Run `pytest tests/test_render.py tests/test_deliver.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement. Telegram uses HTML mode with link previews off; `start_at` resumes a partly sent digest. Email uses `smtplib` with STARTTLS. Add `python -m digest preview morning`, which saves both formats to the data folder without sending.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5: Live check:** run `preview` with the three example topics and show the owner the result before going on. Their reaction decides prompt changes.
+- [x] **Step 6:** Commit `Format and send digests`.
 
 ### Task 6: Schedule and failures
 

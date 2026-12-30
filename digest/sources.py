@@ -1,11 +1,11 @@
-﻿import calendar
+import calendar
 from io import BytesIO
 import json
 import re
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -249,3 +249,38 @@ def report(ai, name):
     print("Outlets:", sorted({i.outlet for i in items}))
     print("Readable:", len(readable), readable)
     print("Problems:", problems)
+
+
+def _direct(item, download):
+    if _home(item.url) != "https://news.google.com":
+        return item
+    # Look for the actual report on the publisher's public homepage.
+    home = _home(item.outlet_url)
+    if not home or home == "https://news.google.com":
+        return None
+    try:
+        page = html.fromstring(download(home))
+        title = normal(item.title)
+        for anchor in page.xpath("//a[@href]"):
+            label = normal(anchor.text_content())
+            url = urljoin(home, anchor.get("href"))
+            if _home(url) != home or not label:
+                continue
+            if title in label or SequenceMatcher(None, label, title).ratio() >= .88:
+                return replace(item, url=url)
+    except (FetchError, etree.LxmlError, ValueError, TypeError):
+        pass
+    return None
+
+
+def expand(topic, query, start, download, problems):
+    search = Topic(id=topic.id, name=topic.name, phrases=[" ".join(query.split()[:4])],
+                   sources=[s for s in topic.sources if s.blocked])
+    results, errors = collect(search, start, download)
+    problems.extend(errors)
+    distinct = {}
+    for i in sorted(results, key=lambda i: _home(i.url) == "https://news.google.com"):
+        distinct.setdefault(normal(i.outlet), i)
+    with ThreadPoolExecutor(8) as pool:
+        found = pool.map(lambda i: _direct(i, download), list(distinct.values())[:18])
+        return [i for i in found if i and not _blocked(topic, i)]

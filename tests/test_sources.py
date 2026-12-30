@@ -40,3 +40,21 @@ def test_blocked_source_never_returns(net):
 def test_empty_homepage(monkeypatch):
     monkeypatch.setattr(sources, "get", lambda url: b"")
     assert sources.discover_feed("https://empty.example") is None
+
+
+def test_followup_uses_only_matching_publisher_link():
+    item = sources.Item("Town approves transit plan", "https://news.google.com/abc", "Daily",
+                        "https://daily.example", None, "")
+    page = b"""<a href="https://other.example/article">Town approves transit plan</a>
+        <a href="/unrelated">Other event</a>
+        <a href="/report">Town approves transit plan</a>"""
+    assert sources._direct(item, lambda url: page).url == "https://daily.example/report"
+    assert sources._direct(item, lambda url: b"<p>No match</p>") is None
+
+
+def test_followup_search_is_short(monkeypatch):
+    def capture(topic, start, download):
+        assert topic.phrases == ["City council transit vote"]
+        return [], []
+    monkeypatch.setattr(sources, "collect", capture)
+    sources.expand(Topic(id=1, name="Test"), "City council transit vote Tuesday 2026", None, None, [])
