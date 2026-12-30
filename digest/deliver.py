@@ -1,4 +1,4 @@
-﻿import smtplib
+import smtplib
 import ssl
 from email.message import EmailMessage
 
@@ -53,7 +53,7 @@ class Bot:
         raise DeliveryError("Telegram")
 
 
-def send_telegram(store, d, start_at=0):
+def send_telegram(store, d, start_at=0, progress=None):
     bot = Bot(store.get_secret("news_token"))
     chat = store.get_secret("news_chat")
     try:
@@ -66,4 +66,6 @@ def send_telegram(store, d, start_at=0):
                      link_preview_options={"is_disabled": True})
         except DeliveryError:
             raise DeliveryError("Telegram", index) from None
+        if progress:
+            progress(index + 1)
     return len(messages)

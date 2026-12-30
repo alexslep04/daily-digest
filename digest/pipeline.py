@@ -31,6 +31,7 @@ class Event:
 class Section:
     topic: Topic
     events: list[Event]
+    undated: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -242,6 +243,7 @@ def build(store, ai, slot, now):
         recent = store.recent_events(topic.id, now)
         events = []
         blocked = [s for s in topic.sources if s.blocked]
+        offset = len(digest.undated)
         for search in [topic, *topic.subtopics]:
             focus = "" if search is topic else search.name
             if focus:
@@ -268,7 +270,7 @@ def build(store, ai, slot, now):
                 search.specialists = branch.specialists
                 search.sources = [s for s in branch.sources if not s.blocked]
             events.extend(chosen)
-        digest.sections.append(Section(topic, balance(events)))
+        digest.sections.append(Section(topic, balance(events), digest.undated[offset:]))
     current = store.load()
     if settings != current and settings.version == current.version:
         store.save(settings)

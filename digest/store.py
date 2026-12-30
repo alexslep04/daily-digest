@@ -43,6 +43,7 @@ class Store:
         self.cipher = Fernet(_key(folder / "digest.key"))
         with closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE IF NOT EXISTS runs (key TEXT PRIMARY KEY, body TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS seen (url TEXT PRIMARY KEY)")
             db.execute("""CREATE TABLE IF NOT EXISTS history
                        (topic INTEGER, stamp REAL, events TEXT, PRIMARY KEY(topic, stamp))""")
@@ -115,3 +116,20 @@ class Store:
                           for e in section.events]
                 db.execute("INSERT OR REPLACE INTO history VALUES (?, ?, ?)",
                            (section.topic.id, stamp, json.dumps(events)))
+
+    def runs(self):
+        with closing(sqlite3.connect(self.db_path)) as db:
+            return {key: json.loads(body) for key, body in db.execute("SELECT key, body FROM runs")}
+
+    def save_run(self, key, state):
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("INSERT OR REPLACE INTO runs VALUES (?, ?)", (key, json.dumps(state)))
+            db.execute("DELETE FROM runs WHERE json_extract(body, '$.finished') < ?",
+                       (state["started"] - 14 * 86400,))
+
+    def last_tick(self, now):
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY, stamp REAL)")
+            row = db.execute("SELECT stamp FROM clock WHERE id=1").fetchone()
+            db.execute("INSERT OR REPLACE INTO clock VALUES (1, ?)", (now.timestamp(),))
+            return datetime.fromtimestamp(row[0], UTC) if row else now

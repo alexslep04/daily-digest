@@ -275,9 +275,9 @@ def test_no_topics_sends_nothing(): ...
 ```
 
 - [x] **Step 2:** Run `pytest tests/test_scheduler.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement as one thread checking every 30 seconds. The finished digest is saved before sending, with progress per channel.
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5:** Commit `Schedule digests and handle failures`.
+- [x] **Step 3:** Implement as one thread checking every 30 seconds. The finished digest is saved before sending, with progress per channel.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit `Schedule digests and handle failures`.
 
 ### Task 7: Settings page
 
