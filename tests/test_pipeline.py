@@ -1,4 +1,4 @@
-import json
+﻿import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -57,7 +57,7 @@ def test_limit_and_unknown_numbers(case):
     for i in range(8):
         case[2].extend(reports(str(i), 3))
     events = run(case).sections[0].events
-    assert len(events) == 3
+    assert len(events) == 5
     assert all(e.sources[0] in case[2] for e in events)
 
 
@@ -144,3 +144,62 @@ def test_writer_receives_full_text_and_no_preview(case, monkeypatch):
     assert run(case).sections[0].events
     assert all(row["text"].endswith("last paragraph") and "preview" not in row
                for row in case[1].last["sources"])
+
+
+def test_velocity_is_a_tiebreaker(case):
+    stale = reports("Older", 3)
+    for i in stale:
+        i.published = NOW - timedelta(hours=6)
+    case[2][:] = stale + reports("Recent", 3) + reports("Broad", 6)
+    events = run(case).sections[0].events
+    assert [(e.coverage, e.velocity) for e in events] == [(6, 6), (3, 3), (3, 0)]
+
+
+def test_general_and_subtopics(case, monkeypatch):
+    from digest.settings import Change, apply_change
+    from digest.render import markdown, email_html, telegram_messages
+    apply_change(case[0], Change("edit_topic", "First", {"subtopics": ["Special", "Quiet"]}))
+    calls = []
+    def gather(topic, *args):
+        calls.append(topic.name)
+        if topic.name == "First":
+            return reports("General", 4), []
+        if topic.name == "Quiet":
+            return [], []
+        return reports("General", 4) + sum([reports(str(n), 3) for n in range(5)], []), []
+    monkeypatch.setattr(p, "prepare", lambda *args: None)
+    monkeypatch.setattr(p, "gather", gather)
+    d = run(case)
+    assert calls == ["First", "Special", "Quiet"]
+    assert [e.subtopic for e in d.sections[0].events] == ["", "Special", "Special", "Special"]
+    for text in [markdown(d), email_html(d), "".join(telegram_messages(d))]:
+        assert "General developments" in text and "Special" in text and "Quiet" not in text
+        assert "4 outlets covering" in text and "4 sources reviewed" in text
+
+
+def test_repeated_outlet_counts_once():
+    items = reports("Older", 3)
+    items[0].published = NOW - timedelta(hours=4)
+    items.append(Item("Another", "https://other.example", "Daily 0", "", NOW, ""))
+    assert p.coverage(items, NOW) == (3, 2)
+
+
+def test_flexible_budget_keeps_general_and_variety():
+    events = [p.Event(str(n), "", "", [], subtopic=label, coverage=10-n)
+              for label in ("", "A", "B", "C") for n in range(5 if not label else 3)]
+    selected = p.balance(events)
+    assert len(selected) == 8
+    assert sum(not e.subtopic for e in selected) == 5
+    assert {e.subtopic for e in selected} == {"", "A", "B", "C"}
+
+
+def test_subtopic_validation_and_search_cache(case):
+    from digest.settings import Change, InvalidChange, apply_change
+    store = case[0]
+    with pytest.raises(InvalidChange):
+        apply_change(store, Change("edit_topic", "First", {"subtopics": ["One", "one"]}))
+    s = apply_change(store, Change("edit_topic", "First", {"subtopics": ["One"]}))
+    s.topics[0].subtopics[0].phrases = ["Specific terms"]
+    store.save(s)
+    s = apply_change(store, Change("edit_topic", "First", {"subtopics": ["One", "Two"]}))
+    assert s.topics[0].subtopics[0].phrases == ["Specific terms"]

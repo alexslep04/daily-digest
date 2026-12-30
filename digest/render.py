@@ -1,4 +1,4 @@
-﻿import re
+import re
 from html import escape
 from urllib.parse import quote, urlsplit
 
@@ -34,6 +34,16 @@ def _heading(event):
     return ("Update · " if event.update else "") + event.headline
 
 
+def _label(section, event):
+    if section.topic.subtopics and event:
+        return event.subtopic or "General developments"
+    return ""
+
+
+def _counts(event):
+    return f"{event.coverage or len(event.sources)} outlets covering · {len(event.sources)} sources reviewed"
+
+
 def telegram_messages(d):
     messages = []
     current = ""
@@ -42,16 +52,19 @@ def telegram_messages(d):
             continue
         header = f"<b>{escape(section.topic.name)}</b>"
         for index, event in enumerate(section.events or [None]):
+            label = _label(section, event)
+            group = f"<i>{escape(label)}</i>\n" if label else ""
+            changed = index == 0 or label != _label(section, section.events[index-1])
             block = QUIET
             if event:
                 block = (f"<b>{escape(_heading(event))}</b>\n{escape(event.brief)}"
-                         f"\n{_links(event)}")
+                         f"\n{_counts(event)}\n{_links(event)}")
             prefix = f"<b>{escape(title(d))}</b>\n\n" if not current else ""
-            addition = prefix + (header + "\n" if index == 0 else "") + block
+            addition = prefix + (header + "\n" if index == 0 else "") + (group if changed else "") + block
             candidate = (current + "\n\n" + addition).strip()
             if len(candidate.encode('utf-16-le')) > 8192 and current:
                 messages.append(current)
-                candidate = header + "\n" + block
+                candidate = header + "\n" + group + block
             if len(candidate.encode("utf-16-le")) > 8192:
                 raise ValueError("Telegram event too long")
             current = candidate
@@ -68,8 +81,14 @@ def markdown(d):
         parts.append("## " + _md(section.topic.name))
         if not section.events:
             parts.append(QUIET)
+        last = ""
         for event in section.events:
-            parts.extend(["### " + _md(_heading(event)), _md(event.detail), _links(event, True)])
+            label = _label(section, event)
+            if label and label != last:
+                parts.append("### " + _md(label))
+            last = label
+            parts.extend([("#### " if label else "### ") + _md(_heading(event)), _md(event.detail),
+                          "*" + _counts(event) + "*", _links(event, True)])
     return "\n\n".join(parts) + "\n"
 
 
@@ -85,9 +104,15 @@ def email_html(d):
                      + escape(section.topic.name) + '</h2>')
         if not section.events:
             parts.append(f"<p>{QUIET}</p>")
+        last = ""
         for event in section.events:
-            parts.append(f"<h3>{escape(_heading(event))}</h3>")
+            label = _label(section, event)
+            if label and label != last:
+                parts.append(f'<h3 style="color:#10665d;font: bold 16px Arial">{escape(label)}</h3>')
+            last = label
+            parts.append(f'<h4 style="font-size:19px;margin-bottom:6px">{escape(_heading(event))}</h4>')
             parts.extend(f"<p>{escape(p)}</p>" for p in event.detail.split("\n\n"))
+            parts.append(f'<small>{_counts(event)}</small>')
             parts.append(f'<p style="font:14px/1.6 Arial,sans-serif">{_links(event)}</p>')
     return "\n".join(parts + ["</body></html>"])
 

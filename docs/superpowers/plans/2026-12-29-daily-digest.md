@@ -16,7 +16,7 @@
 - ChatGPT sign-in is written fresh from OpenAI's public docs. Copy no code from other projects and name none.
 - No fixed source list. No feed address is hard-coded except the search and specialist sources in Task 3.
 - Source links come from collected items, never from AI text.
-- Defaults: 07:00, 20:00, host time zone; first run looks back 24 h, maximum 72 h; 80 items per topic; up to 3 events per topic; 3 to 5 distinct outlets with full articles per event; events remembered 14 days.
+- Defaults: 07:00, 20:00, host time zone; first run looks back 24 h, maximum 72 h; 80 items per topic; up to 5 general events and 3 per subtopic, aiming for 5-8 total; 3 to 5 distinct outlets with full articles per event; events remembered 14 days.
 - Works on Windows and 64-bit Raspberry Pi OS.
 - Tests use saved data and a fake AI, and never touch the network. Live checks are separate commands.
 
@@ -201,7 +201,7 @@ Method: trim to 80 with no outlet above a third when others exist; the AI picks 
 
 ```python
 def test_quiet_topic_has_empty_section(): ...
-def test_never_more_than_three_events(): ...
+def test_general_and_subtopic_limits(): ...
 def test_unknown_item_numbers_ignored(): ...            # AI returns item 999: no crash, no made-up link
 def test_same_story_in_two_topics_appears_once(): ...   # first topic keeps it
 def test_undated_item_considered_once(): ...            # second build does not offer it to the AI
@@ -243,6 +243,14 @@ def test_token_never_in_error_text(): ...
 - [x] **Step 5: Live check:** run `preview` with the three example topics and show the owner the result before going on. Their reaction decides prompt changes.
 - [x] **Step 6:** Commit `Format and send digests`.
 
+### Approved topic refinements (December 30)
+
+- [x] Test independent searches, deduplication, flexible selection, breadth and three-hour velocity.
+- [x] Add cached subtopic searches, parent-level delivery, nested headings and coverage counts.
+- [x] Check a live preview using temporary interests.
+- [x] Commit topic refinements locally.
+- [ ] Task 7 and 8 both expose the overall interest and optional subtopic list via shared topic changes.
+
 ### Task 6: Schedule and failures
 
 **Files:** Create `digest/scheduler.py`; Modify `digest/store.py`; Test `tests/test_scheduler.py`
@@ -251,7 +259,7 @@ def test_token_never_in_error_text(): ...
 - Consumes: `build`, `send_email`, `send_telegram`, `Store`
 - Produces: `due(settings, runs, now) -> Slot | None`, `run(store, slot, now)`, `Scheduler(store).start()/.stop()`, `send_now(store)`
 
-- [ ] **Step 1: Write failing tests** with a fixed clock:
+- [x] **Step 1: Write failing tests** with a fixed clock:
 
 ```python
 def test_due_once_per_slot_per_day(): ...
@@ -266,7 +274,7 @@ def test_restart_mid_send_resumes(): ...
 def test_no_topics_sends_nothing(): ...
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_scheduler.py -v`. Expected: FAIL.
+- [x] **Step 2:** Run `pytest tests/test_scheduler.py -v`. Expected: FAIL.
 - [ ] **Step 3:** Implement as one thread checking every 30 seconds. The finished digest is saved before sending, with progress per channel.
 - [ ] **Step 4:** Run the tests. Expected: PASS.
 - [ ] **Step 5:** Commit `Schedule digests and handle failures`.

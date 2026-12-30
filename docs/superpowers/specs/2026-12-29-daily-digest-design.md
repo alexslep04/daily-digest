@@ -1,6 +1,6 @@
 # Daily Digest: design
 
-Date: 2026-12-29. Status: waiting for owner approval.
+Date: 2026-12-29. Status: approved with December 30 revisions.
 Items marked **(call)** were chosen by the designer, not stated by the owner.
 
 ## Intent
@@ -64,11 +64,19 @@ Grouped by topic. One sentence per event, then `Sources: Reuters · AP · White 
 
 The same events in the same order. One concise, neutral paragraph per event covering what happened, background, why it matters, where sources disagree, then sources. The full digest is the formatted body, and the same content is attached as `digest-YYYY-MM-DD-morning.md` (or `-night.md`).
 
+## Topics and coverage (December 30 revision)
+
+Each topic has a name, an overall interest, optional plain-language subtopics, and shared schedule and delivery choices. Search the overall interest independently every time, then search and discover feeds for each subtopic in its parent context. Keep specific search terms, names and constraints. Search providers receive queries and the configured AI receives the interest. Keep the settings and all generated content outside the repository.
+
+Use relevance as a filter. Rank matching events by distinct outlets reporting, breaking ties by outlets first reporting within three hours. Counts are estimates from the retrieved sample. Headlines may signal coverage. Only verified, readable articles supply evidence. Display the coverage and reviewed-source counts separately.
+
+Keep up to five general developments and three per subtopic. Aim for five to eight total on busy days, preserving general news and allowing one per active subtopic even if that exceeds eight. Never pad a quiet day. Show general developments first, then nonempty subtopics in owner order. Deduplicate across the entire digest. Show one quiet line when the whole topic is empty.
+
 ## How a digest is made
 
 1. **Collect.** For each topic due in this digest, fetch its sources for the period since that topic's last successful digest. The first run looks back 24 hours; the maximum is 72 hours **(call)**. Topics share downloads.
 2. **Trim.** Remove duplicate links and near-identical titles within each outlet. Keep the newest 80 items per topic **(call)**.
-3. **Choose.** The AI receives titles and previews plus the topic note. It groups items about the same event and shortlists up to five candidates, prioritizing substantive developments with broad recent coverage. Publish at most three per topic. Fewer is fine, and none is a valid answer.
+3. **Choose.** The AI receives titles and previews plus the topic note. It groups items about the same event and shortlists up to eight candidates per search, prioritizing substantive developments with broad recent coverage. Apply the flexible limits above. Fewer is fine, and none is a valid answer.
 4. **Read.** Search again for specific events when needed. Require full articles from at least three distinct outlets and aim for five. Exclude copied reports, teasers and unrelated pages.
 5. **Write.** The AI writes the brief and in-depth versions together from that text only, so the two agree.
 6. **Check.** Source links come from collected items, never from AI-written text. A reply in the wrong shape is retried once.

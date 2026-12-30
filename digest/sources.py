@@ -38,7 +38,7 @@ class TopicPlan(BaseModel):
 
 
 def plan_topic(ai, topic):
-    return ask_json(ai, "Suggest 2-4 distinct news search phrases and up to 8 relevant outlet "
+    return ask_json(ai, "Preserve specific names, terminology and constraints from the interest. Suggest 2-4 natural news searches and up to 8 relevant outlet "
                     "and official homepage HTTPS URLs. Only include specialists that fit from "
                     "huggingface_models, huggingface_papers, arxiv, hacker_news, federal_register.",
                     {"topic": topic.name, "filter": topic.note}, TopicPlan)

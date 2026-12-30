@@ -40,19 +40,37 @@ class Source(Model):
         return value
 
 
-class Topic(Model):
-    id: int
+class Search(Model):
     name: Name
+    sites: list[str] = []
+    specialists: list[str] = []
+    phrases: list[str] = []
+    sources: list[Source] = []
+
+
+class Topic(Search):
+    id: int
     note: str = ""
     morning: bool = True
     night: bool = True
     email: bool = True
     telegram: bool = True
     paused: bool = False
-    sites: list[str] = []
-    specialists: list[str] = []
-    phrases: list[str] = []
-    sources: list[Source] = []
+    subtopics: list[Search] = []
+
+    @field_validator("subtopics", mode="before")
+    @classmethod
+    def parse_subtopics(cls, values):
+        if not isinstance(values, list):
+            raise ValueError("Expected a list of subtopics")
+        return [dict(name=v) if isinstance(v, str) else v for v in values]
+
+    @model_validator(mode="after")
+    def unique_names(self):
+        names = [self.name.casefold()] + [s.name.casefold() for s in self.subtopics]
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate subtopic")
+        return self
 
 
 class AIConfig(Model):
@@ -142,6 +160,11 @@ def _updated(settings: Settings, change: Change) -> Settings:
             if any(k in values and values[k] != topic[k] for k in ("name", "note")):
                 topic.update(phrases=[], sites=[], specialists=[])
                 topic["sources"] = [s for s in topic["sources"] if s["blocked"] or s["origin"] == "owner"]
+                topic["subtopics"] = [dict(name=sub["name"]) for sub in topic["subtopics"]]
+            if "subtopics" in values and isinstance(values["subtopics"], list):
+                saved = {sub["name"]: sub for sub in topic["subtopics"]}
+                values = dict(values, subtopics=[saved.get(v, v) if isinstance(v, str) else v
+                                                 for v in values["subtopics"]])
             topic.update(values)
         elif action == "delete_topic":
             if values:
