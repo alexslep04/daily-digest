@@ -115,7 +115,7 @@ ChatGPT values, from OpenAI's docs (recheck [sign-in](https://developers.openai.
 - Refresh tokens change on every use: one refresh at a time, saved before the new access token is used.
 - Replies: `POST /v1/responses` with `store: false`, `stream: true`, and `instructions`. Complete only on `response.completed`. Do not send `temperature` or `max_output_tokens`.
 
-- [ ] **Step 1: Write failing tests**, using httpx mock transports:
+- [x] **Step 1: Write failing tests**, using httpx mock transports:
 
 ```python
 def test_ask_json_retries_once_then_fails():
@@ -130,11 +130,11 @@ def test_two_threads_refresh_once(): ...               # expired token, 2 caller
 def test_429_reports_limit_and_reset_time(): ...       # kind 'limit'; retry_at from Retry-After when present
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_ai.py tests/test_chatgpt.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement, plus commands `python -m digest login` and `python -m digest ask "Reply with OK"`.
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5: Live check with the owner.** They run `login`, approve in the browser, then run `ask`. Expected: `OK`. If plan access is refused, tell the owner and continue with the compatible connection.
-- [ ] **Step 6:** Commit `Add AI connections`.
+- [x] **Step 2:** Run `pytest tests/test_ai.py tests/test_chatgpt.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement, plus commands `python -m digest login` and `python -m digest ask "Reply with OK"`.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5: Live check with the owner.** They run `login`, approve in the browser, then run `ask`. Expected: `OK`. If plan access is refused, tell the owner and continue with the compatible connection.
+- [x] **Step 6:** Commit `Add AI connections`.
 
 ### Task 3: Finding and reading sources
 

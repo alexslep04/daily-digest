@@ -1,0 +1,89 @@
+﻿import json
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from typing import Protocol
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from .settings import AIConfig
+from .store import Store
+
+
+class AIError(Exception):
+    def __init__(self, kind: str, retry_at: datetime | None = None):
+        self.kind = kind
+        self.retry_at = retry_at
+        super().__init__(kind)
+
+
+class AI(Protocol):
+    def complete(self, instructions: str, data: str) -> str: ...
+
+
+def ask_json[T: BaseModel](ai: AI, instructions: str, data: dict, model: type[T]) -> T:
+    prompt = instructions + "\nReturn only JSON matching " + json.dumps(model.model_json_schema())
+    for _ in range(2):
+        answer = ai.complete(prompt, json.dumps(data, ensure_ascii=False))
+        try:
+            return model.model_validate_json(answer)
+        except ValidationError:
+            prompt += "\nThe previous answer failed validation. Check the schema."
+    raise AIError("invalid")
+
+
+@contextmanager
+def api_errors():
+    try:
+        yield
+    except (httpx.TimeoutException, httpx.RemoteProtocolError):
+        raise AIError("timeout") from None
+    except httpx.HTTPError:
+        raise AIError("unavailable") from None
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        raise AIError("invalid") from None
+
+
+def check(response: httpx.Response):
+    if response.status_code == 429:
+        delay = response.headers.get("Retry-After", "")
+        try:
+            reset = (datetime.now(UTC) + timedelta(seconds=int(delay))
+                     if delay.isdigit() else parsedate_to_datetime(delay))
+        except (ValueError, TypeError, OverflowError):
+            reset = None
+        raise AIError("limit", reset)
+    if response.status_code in (401, 403):
+        raise AIError("disconnected")
+    response.raise_for_status()
+    return response
+
+
+class Compatible:
+    def __init__(self, config: AIConfig, key=None, client=None):
+        self.config = config
+        self.key = key
+        self.client = client or httpx.Client(timeout=120)
+
+    def complete(self, instructions: str, data: str) -> str:
+        if not self.config.base_url or not self.config.model:
+            raise AIError("disconnected")
+        headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
+        messages = [{"role": "system", "content": instructions}, {"role": "user", "content": data}]
+        with api_errors():
+            response = self.client.post(self.config.base_url.rstrip("/") + "/chat/completions",
+                                        headers=headers, json=dict(model=self.config.model, messages=messages))
+            text = check(response).json()["choices"][0]["message"]["content"]
+            if not isinstance(text, str) or not text.strip():
+                raise AIError("invalid")
+            return text
+
+
+def connect(store: Store) -> AI:
+    from .chatgpt import ChatGPT
+
+    config = store.load().ai
+    if config.kind == "compatible":
+        return Compatible(config, store.get_secret("ai_key"))
+    return ChatGPT(store)
