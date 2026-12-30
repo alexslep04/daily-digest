@@ -78,19 +78,28 @@ Writing rules: use only the supplied text; attribute claims; state disagreement.
 
 ## Sources
 
-Checked from the owner's PC on 2026-12-29:
+**There is no fixed list of sources.** The app finds outlets for each topic, so basketball gets sports outlets and Ukraine gets Ukrainian and international ones. An outlet found for one topic is not used for another unless it fits.
 
-| Source | Result | Use |
+How a topic gets its sources:
+
+1. When a topic is added, the AI writes two to four search phrases and names outlets and official sites that cover it.
+2. Every digest searches the wider news (Google News and Bing News) with those phrases. This always runs, whatever outlets were found earlier.
+3. For outlets that keep appearing in the results, and those the AI named, the app looks for the outlet's own feed and tests whether its articles are readable. Working ones are added to that topic. Ones that stop working or stop being relevant are dropped.
+4. When a search result gives only a headline, the app looks for the same story in that outlet's feed to get the full article. If it cannot, it uses the headline and preview.
+5. Specialist sources, such as Hugging Face and arXiv for AI or the Federal Register for US government, are used only for topics they fit.
+
+The owner can see, add, remove or block a topic's sources, but never has to. No outlet may supply more than about a third of the items considered, when others are available **(call)**. The app does not bypass paywalls or blocks.
+
+Tested from the owner's PC on 2026-12-29 with topics nobody had prepared for:
+
+| Topic | Outlets found in one day | Of the 12 most frequent |
 |---|---|---|
-| BBC, Guardian, Kyiv Independent, TechCrunch, Ars Technica, White House, Hugging Face blog | Full text readable | Main reading sources |
-| NPR, Al Jazeera | Feed works; the one page tried had little text | Test further |
-| Bing News search feed | About 12 results per search, direct links; many point to MSN, whose pages had no readable text | Any-topic search |
-| Google News search feed | 100 results for Ukraine, but links do not lead to the article | Any-topic discovery: headline and outlet only |
-| Politico, New York Times | Article page refused (403) | Headline and preview only |
-| Hugging Face trending models and daily papers, arXiv, Hacker News, Federal Register, OpenAI news | Working | Specialist sources |
-| Reddit's LocalLLaMA feed | 404 | Left out |
+| NBA basketball | 51 | 7 had a feed with readable articles, found automatically |
+| Formula 1 | 22 | 3 did |
 
-The app ships with a catalog of tested feeds, each described by subject. When a topic is added, the AI writes two to four search phrases and picks matching catalog feeds. Every topic also uses both news searches, so none depends on the catalog. The owner can add any feed address by hand. The app does not bypass paywalls or blocks.
+The rest had no feed the test could find or blocked the app, so they supply headlines only. One test of Bing News gave direct article links, but many led to MSN pages with no readable text. Google News links do not lead to the article, which is why step 4 exists.
+
+**Examples only, not a list the app is limited to.** Feeds that gave a full article when tested: BBC, Guardian, Kyiv Independent, TechCrunch, Ars Technica, White House, Hugging Face blog. Politico and the New York Times refused, so they supply headlines and previews.
 
 ## AI connection
 
@@ -132,6 +141,14 @@ Known limits:
 - Email goes out by SMTP. A Gmail account with an app password is the documented setup.
 - Assumed target: a Raspberry Pi 5 with 4 GB.
 
+## What the owner sets up
+
+1. **Telegram, about the same steps twice:** in Telegram, message `@BotFather`, send `/newbot`, choose a name and a username ending in "bot", and copy the token it returns. Do this for the news bot and the editor bot.
+2. Paste both tokens into the settings page, then send each bot the one-time code the page shows. This is needed because a bot cannot message someone first.
+3. **Email:** a Gmail account with 2-step verification and an app password, entered on the settings page.
+4. **AI:** sign in to ChatGPT from the settings page, or enter a local model's address.
+5. **Later, the Pi:** 64-bit Raspberry Pi OS, Docker and SSH access.
+
 ## Build order
 
 1. Prove the risky parts: one complete ChatGPT reply, and readable text for real topics. If ChatGPT does not work, continue with the OpenAI-compatible connection.
@@ -143,11 +160,11 @@ Known limits:
 
 ## Done when
 
-- The three example topics produce useful morning and night digests for a week from the Pi, with none missed silently.
+- The three example topics, plus one unplanned topic such as basketball, produce useful morning and night digests for a week from the Pi, with none missed silently.
 - Every setting on the page, including digest times, can also be changed from the editor bot, except ChatGPT sign-in.
 - Both AI connections pass the Test button and can produce a digest.
 - Automated tests cover grouping, repeat handling, retries, formatting and bot permissions, using saved articles and a fake AI.
 
 ## Left to the builder
 
-Database layout, page styling, prompt wording, text-extraction and scheduling libraries, and the starting feed catalog beyond the sources above.
+Database layout, page styling, prompt wording, and text-extraction and scheduling libraries.
