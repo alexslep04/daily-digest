@@ -10,7 +10,7 @@ One person wants to keep up with a changing set of interests (AI models and pape
 ## Goals
 
 - Any topic works, not only ones with a hand-picked source.
-- Topics can be changed in seconds, from a settings page or by texting a bot.
+- Topics and every other setting can be changed in seconds, from a settings page or by texting a bot.
 - Each event appears once, as a summary combined from several sources, with source links underneath.
 - Runs unattended on the owner's Raspberry Pi.
 - The owner chooses the AI: their ChatGPT plan or a local model.
@@ -37,7 +37,7 @@ Instant alerts, SMS, Twitter/X, multiple users, public hosting, a browsable arch
 ### Settings page
 
 - **Topics:** name; a plain-words note that acts as the filter; Morning and Night checkboxes; Email and Telegram checkboxes; pause; delete. The sources chosen for a topic are shown and can be edited.
-- **Schedule:** morning time, night time, time zone. Defaults 7:00 and 20:00, using the Pi's time zone **(call)**.
+- **Schedule:** the owner can change the morning time, night time and time zone whenever they like. A change applies from the next digest, without a restart. They start at 7:00 and 20:00 in the Pi's time zone **(call)**.
 - **AI:** connect ChatGPT or enter a local model's address; pick a model; Test button.
 - **Delivery:** email settings and both Telegram bots, each with a Test button.
 - **Status:** last run per digest, any errors, and "Send a digest now", which counts as a real digest, so its events are not repeated in the next one **(call)**.
@@ -47,10 +47,14 @@ The page has one owner password **(call)**. It is reachable on home wifi and, op
 ### Telegram: two bots, two chats
 
 - **News bot** only sends digests, plus failure notices.
-- **Editor bot** only changes topics: add, edit, pause, resume, delete, morning/night and email/Telegram. Schedule, AI and delivery settings stay on the settings page **(call)**. The owner writes normally: "add Ukraine war, major developments only", "pause AI papers", "send US government only at night". It replies with the exact change and Confirm / Cancel buttons, and nothing changes until Confirm.
-- `/topics`, `/pause <name>` and `/resume <name>` work without the AI, so basic control survives an AI outage.
+- **Editor bot** can change everything the settings page can: topics and their sources, digest times and time zone, AI connection and model, email and Telegram delivery, and the page password. It can also show status, run the Test buttons and send a digest now. The owner writes normally: "add Ukraine war, major developments only", "move the morning digest to 8:30", "send US government only at night", "use my local model". It replies with the exact change and Confirm / Cancel buttons, and nothing changes until Confirm.
+- **Passwords and keys by text (call):** the owner sends `/secret` and picks which one to change. The app takes the next message directly, never passes it to the AI, deletes it from the chat, and confirms without repeating it. A new bot token or email password is tested before it replaces the old one, so a typo cannot lock the owner out.
+- **One exception:** signing in to ChatGPT needs a browser, so the bot can show its status or disconnect it but cannot complete sign-in. First-time setup, before the bot is linked, also happens on the page.
+- `/topics`, `/pause <name>`, `/resume <name>`, `/times`, `/ai`, `/status` and `/secret` work without the AI, so basic control, including switching to another AI connection, survives an AI outage.
 - Both bots are created once with Telegram's BotFather. The owner links each by sending it a one-time code shown on the settings page. After that, messages from any other account are ignored.
 - The app fetches messages from Telegram itself, so the Pi needs no open port. Both bots run inside the same app.
+
+The settings page and the editor bot use the same code to check and save settings, so they cannot drift apart. A new setting must be added to both.
 
 ### Telegram digest (brief)
 
@@ -90,16 +94,16 @@ The app ships with a catalog of tested feeds, each described by subject. When a 
 
 ## AI connection
 
-Everything goes through one small internal interface: instructions and data in, checked JSON out. Two connections ship:
+All AI use goes through one small internal interface: instructions and data in, checked JSON out. Two connections ship:
 
-1. **ChatGPT plan, using OpenAI's "Sign in with ChatGPT".** Another private project of the owner's already implements this: sign-in, encrypted session, token refresh, model list and streaming. Adapt that code, including its tests. The adapted copy becomes public with this repo, so check it for personal details first. It uses the ChatGPT plan's limits, not API billing.
+1. **ChatGPT plan, using OpenAI's "Sign in with ChatGPT".** Written fresh for this repo from OpenAI's public documentation; no code is copied from other projects. It covers sign-in, an encrypted saved session, token refresh, the model list and streamed replies. It uses the ChatGPT plan's limits, not API billing.
 2. **Local model, or any service with an OpenAI-compatible API.** The owner enters an address, a model name and an optional key. This covers Ollama and LM Studio.
 
 There is no automatic switch between them **(call)**: a failure is reported, not hidden.
 
 Known limits:
 
-- In that project, sign-in, saved sessions and the model list worked, but a complete reply was never confirmed because the account hit its five-hour limit. Confirm this first.
+- The owner has signed in this way in another project, where sign-in, saved sessions and the model list worked. A complete reply was never confirmed there because the account hit its five-hour limit. Confirm this first.
 - OpenAI documents plan use for "personal projects that run locally" and for open-source apps on a self-hosted VM. It does not mention a Raspberry Pi or scheduled runs. The owner should accept this uncertainty; the local connection is the fallback.
 - Sign-in returns to `127.0.0.1` on the computer running the browser. For the Pi, a setup command opens an SSH tunnel from the owner's PC so the return reaches the Pi. The Pi then holds its own session, and no token file is copied.
 - Plus plans share a five-hour limit across apps. A run hitting it retries later (see Failures).
@@ -117,16 +121,16 @@ Known limits:
 ## Security
 
 - The repo is public. Secrets, topics, addresses and the database live in a data folder outside the repo.
-- Article text is untrusted. It is passed to the AI as data; the summarising AI has no tools and cannot change settings.
+- Article text is untrusted. It is passed to the AI as data; the summarising AI has no tools and cannot change settings. Only confirmed messages from the owner in the editor bot's chat can.
 - Fetching refuses private and local network addresses, limits size and time, and strips HTML. The local AI address is a separate, owner-entered setting.
 - Text is escaped before it goes into email, Telegram or the settings page.
 
 ## How it is built (calls)
 
-- Python 3.12+, FastAPI, SQLite, server-rendered pages with little JavaScript. This matches the owner's other project, so its ChatGPT code carries over.
+- Python 3.12+, FastAPI, SQLite, server-rendered pages with little JavaScript.
 - One process holds the page, scheduler and both bots. Run directly on Windows for development, and with Docker Compose on the Pi (64-bit OS), restarting on boot.
 - Email goes out by SMTP. A Gmail account with an app password is the documented setup.
-- Assumed target: the Raspberry Pi 5 with 4 GB described in the other project's notes.
+- Assumed target: a Raspberry Pi 5 with 4 GB.
 
 ## Build order
 
@@ -134,13 +138,13 @@ Known limits:
 2. Produce a digest from the command line, saved as a file.
 3. Email and the news bot, then schedule and failure handling.
 4. Settings page.
-5. Editor bot.
+5. Editor bot, covering every setting.
 6. Move to the Pi, including sign-in there.
 
 ## Done when
 
 - The three example topics produce useful morning and night digests for a week from the Pi, with none missed silently.
-- Adding, editing and pausing a topic works from the page and from the editor bot.
+- Every setting on the page, including digest times, can also be changed from the editor bot, except ChatGPT sign-in.
 - Both AI connections pass the Test button and can produce a digest.
 - Automated tests cover grouping, repeat handling, retries, formatting and bot permissions, using saved articles and a fake AI.
 
