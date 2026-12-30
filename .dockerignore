@@ -1,0 +1,12 @@
+.git
+.venv
+.pytest_cache
+.claude
+__pycache__
+*.pyc
+docs
+tests
+scripts
+.gitignore
+HANDOFF.md
+README.md

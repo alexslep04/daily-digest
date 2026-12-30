@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 import time
 import webbrowser
@@ -35,7 +36,7 @@ def login(store, launch=None):
             self.wfile.write(b"Sign-in failed. Return to the terminal." if result[0]
                              else b"Daily Digest connected. You can close this tab.")
 
-    with HTTPServer(("127.0.0.1", 1455), Callback) as server:
+    with HTTPServer((os.getenv("DIGEST_CALLBACK_HOST", "127.0.0.1"), 1455), Callback) as server:
         server.timeout = 1
         url = ai.login_url()
         print("Continue with ChatGPT in your browser.", flush=True)
@@ -57,7 +58,9 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("serve").add_argument("--port", type=int, default=8000)
+    serve = commands.add_parser("serve")
+    serve.add_argument("--host", default=os.getenv("DIGEST_HOST", "127.0.0.1"))
+    serve.add_argument("--port", type=int, default=8000)
     commands.add_parser("login")
     commands.add_parser("ask").add_argument("prompt")
     commands.add_parser("sources").add_argument("topic")
@@ -68,7 +71,7 @@ def main():
         if args.command == "serve":
             import uvicorn
             from .web import create_app
-            uvicorn.run(create_app(store), host="127.0.0.1", port=args.port, access_log=False)
+            uvicorn.run(create_app(store), host=args.host, port=args.port, access_log=False)
         elif args.command == "preview":
             from .render import preview
             preview(store, connect(store), args.slot, store.db_path.parent)
