@@ -289,7 +289,7 @@ def test_no_topics_sends_nothing(): ...
 
 Pages: Topics, Schedule, AI, Delivery, Status, as in the spec. Port 8000. First visit requires a setup code printed in the console, then sets the password.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```python
 def test_every_page_needs_login(): ...
@@ -301,10 +301,10 @@ def test_saved_secrets_never_shown(): ...
 def test_link_code_works_once_and_expires_after_10_minutes(): ...
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_web.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement with server-rendered pages that work at phone width.
-- [ ] **Step 4:** Run the tests. Expected: PASS. Then open the page and add a topic by hand.
-- [ ] **Step 5:** Commit `Add settings page`.
+- [x] **Step 2:** Run `pytest tests/test_web.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement with server-rendered pages that work at phone width.
+- [x] **Step 4:** Run the tests. Expected: PASS. Then open the page and add a topic by hand.
+- [x] **Step 5:** Commit `Add settings page`.
 
 ### Task 8: Editor bot
 

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page|title }} · Daily Digest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f1;color:#172f32;font:16px/1.5 system-ui,sans-serif}
+header{background:#153b3a;color:white}main,.bar{max-width:880px;margin:auto;padding:24px}
+.bar,nav,.row,.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.bar{justify-content:space-between}
+.brand,h1,h2{font-family:Georgia,serif;font-weight:normal}.brand{font-size:26px}nav{gap:4px}
+a,button{font:inherit;font-size:14px;cursor:pointer;text-decoration:none;border:0;border-radius:7px;padding:9px 14px}
+a{color:#deebe6}a[aria-current],a:hover{background:#315552;color:white}
+button{background:#12655a;color:white;font-weight:600}button:hover{background:#0a4940}
+.alt{background:#eaf0ed;color:#164f48}.alt:hover{background:#d6e6e0}
+.danger{background:#f9eee8;color:#9b362c}.danger:hover{background:#f2dfd8}
+h1{font-size:36px;line-height:1.15;margin:18px 0}h2{margin:0 0 14px;font-size:24px}
+p{color:#48605c;margin:8px 0 16px}small{color:#4f6863}
+article,details{background:white;border:1px solid #d7dfda;padding:24px;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}label{display:block;font-size:14px;font-weight:600;margin:12px 0}
+input,select,textarea{font:400 16px system-ui;color:inherit;width:100%;border:1px solid #b8c8c3;background:#fff;padding:11px;border-radius:7px;display:block;margin-top:5px}
+input[type=checkbox]{width:auto;display:inline;vertical-align:middle;accent-color:#12655a;margin:0 4px 2px 0}
+textarea{resize:vertical;min-height:85px}.row>label{flex:1;min-width:135px}.actions{margin-top:14px}
+.notice{border-left:4px solid #238571;background:#e2f1e9;padding:16px;overflow-wrap:anywhere}
+hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;margin:6vh auto}
+@media(max-width:600px){main,.bar{padding:16px}article,details{padding:16px}nav a{padding:8px 6px}h1{font-size:30px}.actions{gap:8px}}
+</style>
+</head>
+{% macro fields(action='',target='') %}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if s is defined %}<input type="hidden" name="version" value="{{ s.version }}">{% endif %}
+{% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+{% if target %}<input type="hidden" name="target" value="{{ target }}">{% endif %}
+{% endmacro %}
+{% macro button(action,label,cls='alt') %}
+<form method="post">{{ fields(action) }}<button class="{{ cls }}">{{ label }}</button></form>
+{% endmacro %}
+{% macro topic_form(t=None) %}
+<form method="post">
+{{ fields('edit_topic' if t else 'add_topic', t.name if t else '') }}
+<label>Topic name<input required name="name" value="{{ t.name if t else '' }}"></label>
+<label>Overall interest<textarea name="note" required placeholder="What developments should the digest follow?">{{ t.note if t else '' }}</textarea></label>
+<label>Subtopics <small>· Optional, one per line</small><textarea name="subtopics" placeholder="Add specific areas to follow">{{ t.subtopics|map(attribute='name')|join('\n') if t else '' }}</textarea></label>
+<small>Each subtopic gets its own search alongside general coverage.</small>
+<div class="actions">{% for key in ['morning','night','email','telegram','paused'] %}
+<label><input type="checkbox" name="{{ key }}" {% if (t and t[key]) or (not t and key!='paused') %}checked{% endif %}>{{ key|title }}</label>
+{% endfor %}</div>
+<button>{{ 'Save topic' if t else 'Add topic' }}</button>
+</form>
+{% endmacro %}
+<body>
+<header><div class="bar"><span class="brand">Daily Digest</span>
+{% if page in pages %}<nav>{% for name in pages %}<a href="/{{ name }}" {% if name==page %}aria-current="page"{% endif %}>{{ 'AI' if name=='ai' else name|title }}</a>{% endfor %}</nav>
+<form method="post" action="/logout">{{ fields() }}<button class="alt">Sign out</button></form>{% endif %}
+</div></header>
+<main>
+{% if message %}<div class="notice" role="status">{{ message }}</div>{% endif %}
+{% if page=='login' %}
+<article class="login">
+<h1>{{ 'Set up Daily Digest' if setup else 'Sign in' }}</h1>
+<form method="post">{{ fields() }}
+{% if setup %}<p>Use the one-time code printed in the terminal where you started the app.</p>
+<label>Setup code<input required name="code" autocomplete="one-time-code"></label>{% endif %}
+<label>{{ 'Create owner password' if setup else 'Owner password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
+<button>{{ 'Create password' if setup else 'Sign in' }}</button>
+</form></article>
+{% elif page=='topics' %}
+<h1>Topics</h1><p>Choose what to follow and where each digest goes.</p>
+{% for t in s.topics %}
+<details><summary>{{ t.name }} · {{ 'Paused' if t.paused else ('1 subtopic' if t.subtopics|length == 1 else t.subtopics|length|string + ' subtopics') }}</summary>
+{{ topic_form(t) }}<hr><h2>Sources</h2>
+{% for source in t.sources %}
+<form method="post">{{ fields('',t.name) }}<input type="hidden" name="feed_url" value="{{ source.feed_url }}">
+<strong>{{ source.name }}</strong> <small>{{ source.feed_url }}</small>
+<div class="actions">{% if not source.blocked %}<button name="action" value="block_source" class="alt">Block</button>{% else %}Blocked{% endif %}
+<button name="action" value="remove_source" class="alt">Remove</button></div></form>
+{% endfor %}
+{% for sub in t.subtopics if sub.sources %}<p>{{ sub.name }} · {{ sub.sources|map(attribute='name')|join(', ') }}</p>{% endfor %}
+<form method="post">{{ fields('add_source',t.name) }}<div class="row"><label>Outlet<input name="name" required></label><label>Feed URL<input type="url" required name="feed_url"></label></div><button class="alt">Add source</button></form>
+<hr><form method="post">{{ fields('delete_topic',t.name) }}<label><input type="checkbox" required>Remove this topic and its subtopics</label><button class="danger">Delete topic</button></form>
+</details>{% endfor %}
+<article><h2>New topic</h2>{{ topic_form() }}</article>
+{% elif page=='schedule' %}
+<h1>Schedule</h1><article><p>Changes apply to the next digest.</p>
+<form method="post">{{ fields('set_schedule') }}
+<div class="row">{% for k in ['morning','night'] %}<label>{{ k|title }}<input type="time" name="{{ k }}" required value="{{ s[k].strftime('%H:%M') }}"></label>{% endfor %}</div>
+<label>Time zone<input name="timezone" value="{{ s.timezone }}" required></label>
+<button>Save schedule</button></form></article>
+{% elif page=='ai' %}
+<h1>AI connection</h1>
+<article><h2>ChatGPT</h2><p>{{ 'Connected' if flags.chatgpt_session else 'Disconnected' }}</p>
+<div class="actions">{{ button('connect','Continue with ChatGPT','') }}{% if flags.chatgpt_session %}{{ button('models','Load models') }}{{ button('disconnect','Disconnect','danger') }}{% endif %}</div></article>
+<article><h2>Digest model</h2><form method="post">{{ fields('set_ai') }}
+<label>Connection<select name="kind"><option value="chatgpt">ChatGPT</option><option value="compatible" {% if s.ai.kind=='compatible' %}selected{% endif %}>OpenAI-compatible</option></select></label>
+<label>Model<input name="model" value="{{ s.ai.model }}" list="choices" placeholder="Default ChatGPT model"></label>
+<datalist id="choices">{% for m in models %}<option value="{{ m }}">{% endfor %}</datalist>
+<label>Compatible API address<input type="url" name="base_url" value="{{ s.ai.base_url }}"></label>
+<label>API key<input type="password" name="ai_key" placeholder="{{ 'Saved' if flags.ai_key else 'Optional' }}" autocomplete="off"></label>
+<button>Save connection</button></form><div class="actions">{{ button('test_ai','Test saved connection') }}</div></article>
+{% elif page=='delivery' %}
+<h1>Delivery</h1><p>Save each bot token, then send the displayed code to that bot in Telegram.</p>
+{% for bot in ['news','editor'] %}
+<article><h2>{{ bot|title }} bot</h2><p>{{ 'Linked' if flags[bot+'_chat'] else 'Waiting for link' if flags[bot+'_token'] else 'Not connected' }}</p>
+<form method="post">{{ fields() }}<input type="hidden" name="bot" value="{{ bot }}">
+<label>Bot token<input autocomplete="off" type="password" name="token" placeholder="{{ 'Saved' if flags[bot+'_token'] else 'Enter token' }}"></label>
+<div class="actions"><button name="action" value="issue">Get link code</button>
+<button name="action" value="check" class="alt">Check link</button>
+<button name="action" value="test_bot" class="alt">Send test</button></div></form></article>
+{% endfor %}
+<article><h2>Email</h2><form method="post">{{ fields('set_email') }}
+<div class="row"><label>SMTP host<input required name="host" value="{{ s.email.host }}"></label><label>Port<input type="number" name="port" value="{{ s.email.port }}" required></label></div>
+<label>Username<input name="username" value="{{ s.email.username }}"></label>
+<label>App password<input type="password" name="email_password" autocomplete="off" placeholder="{{ 'Saved' if flags.email_password else 'Enter app password' }}"></label>
+<label>Recipient<input type="email" name="to" value="{{ s.email.to }}"></label>
+<button>Save email</button></form><div class="actions">{{ button('test_email','Send test email') }}</div></article>
+{% elif page=='status' %}
+<h1>Status</h1><article>{{ button('send','Send a digest now','') }}
+<p>Manual delivery counts toward your next digest.</p>
+{% for r in runs %}<hr><strong>{{ r.day }} · {{ r.name|title }}</strong>
+<p>{{ r.error or ('Skipped' if r.skipped else 'Finished' if r.finished else 'In progress') }}</p>
+{% for issue in r.problems|default([])|unique %}<p>{{ issue }}</p>{% endfor %}
+{% else %}<p>No digests have run yet.</p>{% endfor %}</article>
+<article><h2>Owner password</h2><form method="post">{{ fields('password') }}
+<label>New password<input type="password" required name="password" autocomplete="new-password"></label><button>Change password and sign out</button></form></article>
+{% endif %}
+</main></body></html>

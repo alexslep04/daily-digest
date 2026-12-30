@@ -10,7 +10,7 @@ from .chatgpt import CALLBACK, ChatGPT
 from .store import Store
 
 
-def login(store):
+def login(store, launch=None):
     ai = ChatGPT(store)
     result = []
 
@@ -39,7 +39,9 @@ def login(store):
         server.timeout = 1
         url = ai.login_url()
         print("Continue with ChatGPT in your browser.", flush=True)
-        if not webbrowser.open(url):
+        if launch is not None:
+            launch(url)
+        elif not webbrowser.open(url):
             print(url, flush=True)
         deadline = time.monotonic() + 600
         while not result and time.monotonic() < deadline:
@@ -55,6 +57,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("serve")
     commands.add_parser("login")
     commands.add_parser("ask").add_argument("prompt")
     commands.add_parser("sources").add_argument("topic")
@@ -62,7 +65,11 @@ def main():
     args = parser.parse_args()
     store = Store()
     try:
-        if args.command == "preview":
+        if args.command == "serve":
+            import uvicorn
+            from .web import create_app
+            uvicorn.run(create_app(store), host="127.0.0.1", port=8000, access_log=False)
+        elif args.command == "preview":
             from .render import preview
             preview(store, connect(store), args.slot, store.db_path.parent)
         elif args.command == "sources":

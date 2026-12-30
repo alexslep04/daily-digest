@@ -1,0 +1,94 @@
+import re
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from digest import web
+from digest.store import Store
+
+
+@pytest.fixture
+def app(tmp_path):
+    store = Store(tmp_path)
+    return web.create_app(store)
+
+
+def csrf(client, path="/login"):
+    return re.search('name="csrf" value="([^"]+)"', client.get(path).text)[1]
+
+
+def login(app):
+    client = TestClient(app)
+    r = client.post("/login", data=dict(csrf=csrf(client), code=app.state.setup, password="test-password"))
+    assert r.status_code == 200 and "Overall interest" in r.text
+    return client
+
+
+def test_pages_protected(app):
+    client = TestClient(app)
+    for name in ("topics", "schedule", "delivery", "ai", "status"):
+        assert client.get("/" + name).url.path == "/login"
+    assert client.post("/login", data={"password":"test"}).status_code == 403
+    r = client.post("/login", data=dict(csrf=csrf(client), password="test-password", code="wrong"))
+    assert r.status_code == 401
+
+
+def test_lockout(app, monkeypatch):
+    client = TestClient(app)
+    token = csrf(client)
+    for i in range(5):
+        client.post("/login", data=dict(csrf=token, password="wrong"))
+    assert client.post("/login", data=dict(csrf=token, password="wrong")).status_code == 429
+
+
+def test_change_and_csrf(app):
+    client = login(app)
+    assert client.post("/topics", data={"action":"add_topic"}).status_code == 403
+    token = csrf(client, "/topics")
+    r = client.post("/topics", data=dict(csrf=token, version=0, action="add_topic", name="<Test>",
+        note="Interest", subtopics="One\nTwo", morning="on", email="on"))
+    assert "&lt;Test&gt;" in r.text
+    assert len(app.state.store.load().topics[0].subtopics) == 2
+    client.post("/schedule", data=dict(csrf=token, version=1, action="set_schedule",
+        morning="08:30", night="21:00", timezone="UTC"))
+    assert app.state.store.load().morning.hour == 8
+
+
+def test_secrets_not_rendered(app):
+    client = login(app)
+    for key in ("news_token", "editor_token", "email_password", "ai_key"):
+        app.state.store.set_secret(key, "private-example")
+    for page in ("topics", "schedule", "delivery", "status", "ai"):
+        assert "private-example" not in client.get("/"+page).text
+
+
+def test_link_once_and_expires(app, monkeypatch):
+    clock = Mock(return_value=0)
+    monkeypatch.setattr(web, "clock", clock)
+    links = app.state.links
+    code = links.issue("news")
+    assert not links.accept("editor", code, 1)
+    assert links.accept("news", code, 1)
+    assert not links.accept("news", code, 2)
+    assert app.state.store.get_secret("news_chat") == "1"
+    code = links.issue("editor")
+    clock.return_value = 601
+    assert not links.accept("editor", code, 2)
+
+
+def test_bot_forms(app, monkeypatch):
+    client = login(app)
+    token = csrf(client, "/delivery")
+    api = Mock()
+    monkeypatch.setattr(web, "Bot", lambda key: api)
+    api.call.return_value = {"username": "testbot"}
+    form = dict(csrf=token, bot="news", action="issue", token="dummy")
+    r = client.post("/delivery", data=form)
+    code = re.search("Send ([a-f0-9]+) to", r.text)[1]
+    api.call.return_value = [
+        dict(update_id=1, message=dict(text=code, chat=dict(type="group", id=9))),
+        dict(update_id=2, message=dict(text=code, chat=dict(type="private", id=7)))]
+    assert "Linked." in client.post("/delivery", data=dict(form, action="check")).text
+    assert app.state.store.get_secret("news_chat") == "7"
+    assert "dummy" not in r.text
