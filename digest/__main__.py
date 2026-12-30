@@ -57,7 +57,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("serve")
+    commands.add_parser("serve").add_argument("--port", type=int, default=8000)
     commands.add_parser("login")
     commands.add_parser("ask").add_argument("prompt")
     commands.add_parser("sources").add_argument("topic")
@@ -68,7 +68,7 @@ def main():
         if args.command == "serve":
             import uvicorn
             from .web import create_app
-            uvicorn.run(create_app(store), host="127.0.0.1", port=8000, access_log=False)
+            uvicorn.run(create_app(store), host="127.0.0.1", port=args.port, access_log=False)
         elif args.command == "preview":
             from .render import preview
             preview(store, connect(store), args.slot, store.db_path.parent)
