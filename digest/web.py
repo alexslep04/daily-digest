@@ -99,7 +99,8 @@ def _change(form):
                 raise ValueError()
     elif action in ("add_topic", "edit_topic"):
         values = dict(name=form["name"], note=form["note"],
-                      subtopics=[v.strip() for v in form.get("subtopics", "").splitlines() if v.strip()])
+                      subtopics=[line.strip() for item in form.getlist("subtopics")
+                                 for line in item.splitlines() if line.strip()])
         for key in ("morning", "night", "email", "telegram", "paused"):
             values[key] = key in form
     else:
@@ -199,7 +200,7 @@ def create_app(store):
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://auth.openai.com"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://auth.openai.com"
         return response
 
     @app.get("/")

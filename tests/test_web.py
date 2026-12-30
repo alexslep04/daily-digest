@@ -47,8 +47,10 @@ def test_change_and_csrf(app):
     assert client.post("/topics", data={"action":"add_topic"}).status_code == 403
     token = csrf(client, "/topics")
     r = client.post("/topics", data=dict(csrf=token, version=0, action="add_topic", name="<Test>",
-        note="Interest", subtopics="One\nTwo", morning="on", email="on"))
+        note="Interest", subtopics=["One", "Two"], morning="on", email="on"))
     assert "&lt;Test&gt;" in r.text
+    assert 'value="One"' in r.text and 'value="Two"' in r.text
+    assert "Add subtopic" in r.text
     assert len(app.state.store.load().topics[0].subtopics) == 2
     client.post("/schedule", data=dict(csrf=token, version=1, action="set_schedule",
         morning="08:30", night="21:00", timezone="UTC"))

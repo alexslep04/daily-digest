@@ -17,10 +17,14 @@ button{background:#12655a;color:white;font-weight:600}button:hover{background:#0
 h1{font-size:36px;line-height:1.15;margin:18px 0}h2{margin:0 0 14px;font-size:24px}
 p{color:#48605c;margin:8px 0 16px}small{color:#4f6863}
 article,details{background:white;border:1px solid #d7dfda;padding:24px;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
-summary{cursor:pointer;font-weight:600}label{display:block;font-size:14px;font-weight:600;margin:12px 0}
+summary{cursor:pointer;font-weight:600}label,.field-label{display:block;font-size:14px;font-weight:600;margin:12px 0}
 input,select,textarea{font:400 16px system-ui;color:inherit;width:100%;border:1px solid #b8c8c3;background:#fff;padding:11px;border-radius:7px;display:block;margin-top:5px}
 input[type=checkbox]{width:auto;display:inline;vertical-align:middle;accent-color:#12655a;margin:0 4px 2px 0}
 textarea{resize:vertical;min-height:85px}.row>label{flex:1;min-width:135px}.actions{margin-top:14px}
+.subtopics{display:flex;flex-direction:column;gap:8px;margin-top:5px}
+.subtopic-row{display:flex;gap:8px;align-items:center}
+.subtopic-row input{margin-top:0;flex:1}
+.subtopic-row button{padding:11px 13px;line-height:1}
 .notice{border-left:4px solid #238571;background:#e2f1e9;padding:16px;overflow-wrap:anywhere}
 hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;margin:6vh auto}
 @media(max-width:600px){main,.bar{padding:16px}article,details{padding:16px}nav a{padding:8px 6px}h1{font-size:30px}.actions{gap:8px}}
@@ -40,7 +44,11 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {{ fields('edit_topic' if t else 'add_topic', t.name if t else '') }}
 <label>Topic name<input required name="name" value="{{ t.name if t else '' }}"></label>
 <label>Overall interest<textarea name="note" required placeholder="What developments should the digest follow?">{{ t.note if t else '' }}</textarea></label>
-<label>Subtopics <small>· Optional, one per line</small><textarea name="subtopics" placeholder="Add specific areas to follow">{{ t.subtopics|map(attribute='name')|join('\n') if t else '' }}</textarea></label>
+<div class="field-label">Subtopics <small>· Optional</small>
+<div class="subtopics">{% if t %}{% for sub in t.subtopics %}
+<div class="subtopic-row"><input name="subtopics" value="{{ sub.name }}" placeholder="Add specific area to follow"><button type="button" class="alt remove-subtopic" aria-label="Remove subtopic">×</button></div>
+{% endfor %}{% endif %}</div>
+<button type="button" class="alt add-subtopic" style="margin-top:8px">Add subtopic</button></div>
 <small>Each subtopic gets its own search alongside general coverage.</small>
 <div class="actions">{% for key in ['morning','night','email','telegram','paused'] %}
 <label><input type="checkbox" name="{{ key }}" {% if (t and t[key]) or (not t and key!='paused') %}checked{% endif %}>{{ key|title }}</label>
@@ -140,4 +148,27 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <article><h2>Owner password</h2><form method="post">{{ fields('password') }}
 <label>New password<input type="password" required name="password" autocomplete="new-password"></label><button>Change password and sign out</button></form></article>
 {% endif %}
-</main></body></html>
+</main>
+<script>
+document.addEventListener("click", function (e) {
+  if (e.target.classList.contains("add-subtopic")) {
+    var list = e.target.previousElementSibling;
+    var row = document.createElement("div");
+    row.className = "subtopic-row";
+    var input = document.createElement("input");
+    input.name = "subtopics";
+    input.placeholder = "Add specific area to follow";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "alt remove-subtopic";
+    btn.setAttribute("aria-label", "Remove subtopic");
+    btn.textContent = "×";
+    row.append(input, btn);
+    list.append(row);
+    input.focus();
+  } else if (e.target.classList.contains("remove-subtopic")) {
+    e.target.closest(".subtopic-row").remove();
+  }
+});
+</script>
+</body></html>
