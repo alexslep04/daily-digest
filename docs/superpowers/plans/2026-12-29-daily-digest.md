@@ -160,7 +160,7 @@ Rules:
 - Specialists: `huggingface_models`, `huggingface_papers`, `arxiv`, `hacker_news`, `federal_register`. Used only when `plan_topic` names them.
 - Download at most 8 at once, and 2 per site.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```python
 @pytest.mark.parametrize('u', ['http://127.0.0.1/', 'http://192.168.1.1/', 'http://[::1]/', 'file:///etc/passwd'])
@@ -177,11 +177,11 @@ def test_one_broken_feed_is_reported_not_fatal(net): ...
 def test_blocked_source_never_returns(net): ...
 ```
 
-- [ ] **Step 2:** Run `pytest tests/test_fetch.py tests/test_sources.py -v`. Expected: FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5: Live check:** `python -m digest sources "NBA basketball"` prints outlets, chosen feeds and readable counts. Expected: at least 3 readable outlets. Repeat for Ukraine and AI models.
-- [ ] **Step 6:** Commit `Find and read sources for any topic`.
+- [x] **Step 2:** Run `pytest tests/test_fetch.py tests/test_sources.py -v`. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5: Live check:** `python -m digest sources "NBA basketball"` prints outlets, chosen feeds and readable counts. Expected: at least 3 readable outlets. Repeat for Ukraine and AI models.
+- [x] **Step 6:** Commit `Find and read sources for any topic`.
 
 ### Task 4: Making the digest
 

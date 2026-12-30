@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+﻿from dataclasses import dataclass
 from datetime import time
 from typing import TYPE_CHECKING, Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -30,6 +30,8 @@ class Source(Model):
     feed_url: str
     origin: Literal["found", "owner"] = "owner"
     blocked: bool = False
+    failures: int = 0
+    last_chosen: float = 0
 
     @field_validator("feed_url")
     @classmethod
@@ -47,6 +49,8 @@ class Topic(Model):
     email: bool = True
     telegram: bool = True
     paused: bool = False
+    sites: list[str] = []
+    specialists: list[str] = []
     phrases: list[str] = []
     sources: list[Source] = []
 

@@ -1,4 +1,5 @@
 ﻿import argparse
+import sys
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -51,14 +52,19 @@ def login(store):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("login")
     commands.add_parser("ask").add_argument("prompt")
+    commands.add_parser("sources").add_argument("topic")
     args = parser.parse_args()
     store = Store()
     try:
-        if args.command == "login":
+        if args.command == "sources":
+            from .sources import report
+            report(connect(store), args.topic)
+        elif args.command == "login":
             login(store)
         else:
             print(connect(store).complete("Follow the user's instruction exactly.", args.prompt))

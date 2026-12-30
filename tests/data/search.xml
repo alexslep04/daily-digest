@@ -1,0 +1,4 @@
+﻿<rss version="2.0"><channel><title>Search</title>
+<item><title>Local team wins - Arena</title><link>https://news.google.com/articles/1</link><source url="https://arena.example">Arena</source></item>
+<item><title>Opening day - Field</title><link>https://news.google.com/articles/2</link><source url="https://field.example">Field</source></item>
+</channel></rss>
