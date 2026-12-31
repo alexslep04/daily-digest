@@ -55,6 +55,11 @@ def test_change_and_csrf(app):
     client.post("/schedule", data=dict(csrf=token, version=1, action="set_schedule",
         morning="08:30", night="21:00", timezone="UTC"))
     assert app.state.store.load().morning.hour == 8
+    r = client.post("/delivery", data=dict(csrf=token, version=2, action="set_email",
+        host="smtp.gmail.com", port="587", username="sender@example.com",
+        to=["one@example.com", "two@example.com"]))
+    assert app.state.store.load().email.to == "one@example.com, two@example.com"
+    assert 'value="one@example.com"' in r.text and 'value="two@example.com"' in r.text
 
 
 def test_secrets_not_rendered(app):

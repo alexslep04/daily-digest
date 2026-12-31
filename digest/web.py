@@ -86,11 +86,13 @@ def _change(form):
     action = form["action"]
     target = form.get("target")
     fields = {"set_schedule": ("morning", "night", "timezone"),
-              "set_email": ("username", "to", "host", "port"),
               "add_source": ("name", "feed_url"),
               "block_source": ("feed_url",), "remove_source": ("feed_url",),
               "delete_topic": ()}
-    if action == "set_ai":
+    if action == "set_email":
+        values = {k: form[k] for k in ("username", "host", "port")}
+        values["to"] = ", ".join(v.strip() for v in form.getlist("to") if v.strip())
+    elif action == "set_ai":
         values = dict(kind=form["kind"], model=form["model"])
         if form["kind"] == "compatible":
             values["base_url"] = form["base_url"].strip()

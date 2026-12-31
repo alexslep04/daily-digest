@@ -46,9 +46,9 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <label>Overall interest<textarea name="note" required placeholder="What developments should the digest follow?">{{ t.note if t else '' }}</textarea></label>
 <div class="field-label">Subtopics <small>· Optional</small>
 <div class="subtopics">{% if t %}{% for sub in t.subtopics %}
-<div class="subtopic-row"><input name="subtopics" value="{{ sub.name }}" placeholder="Add specific area to follow"><button type="button" class="alt remove-subtopic" aria-label="Remove subtopic">×</button></div>
+<div class="subtopic-row"><input name="subtopics" value="{{ sub.name }}" placeholder="Add specific area to follow"><button type="button" class="alt remove-row" aria-label="Remove subtopic">×</button></div>
 {% endfor %}{% endif %}</div>
-<button type="button" class="alt add-subtopic" style="margin-top:8px">Add subtopic</button></div>
+<button type="button" class="alt add-row" data-name="subtopics" data-placeholder="Add specific area to follow" data-label="Remove subtopic" style="margin-top:8px">Add subtopic</button></div>
 <small>Each subtopic gets its own search alongside general coverage.</small>
 <div class="actions">{% for key in ['morning','night','email','telegram','paused'] %}
 <label><input type="checkbox" name="{{ key }}" {% if (t and t[key]) or (not t and key!='paused') %}checked{% endif %}>{{ key|title }}</label>
@@ -136,7 +136,11 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <div class="row"><label>SMTP host<input required name="host" value="{{ s.email.host }}"></label><label>Port<input type="number" name="port" value="{{ s.email.port }}" required></label></div>
 <label>Username<input name="username" value="{{ s.email.username }}"></label>
 <label>App password<input type="password" name="email_password" autocomplete="off" placeholder="{{ 'Saved' if flags.email_password else 'Enter app password' }}"></label>
-<label>Recipient<input type="email" name="to" value="{{ s.email.to }}"></label>
+<div class="field-label">Recipients
+<div class="subtopics">{% for addr in s.email.to.split(',') if addr.strip() %}
+<div class="subtopic-row"><input type="email" name="to" value="{{ addr.strip() }}" placeholder="name@example.com"><button type="button" class="alt remove-row" aria-label="Remove recipient">×</button></div>
+{% endfor %}</div>
+<button type="button" class="alt add-row" data-name="to" data-type="email" data-placeholder="name@example.com" data-label="Remove recipient" style="margin-top:8px">Add recipient</button></div>
 <button>Save email</button></form><div class="actions">{{ button('test_email','Send test email') }}</div></article>
 {% elif page=='status' %}
 <h1>Status</h1><article>{{ button('send','Send a digest now','') }}
@@ -151,22 +155,23 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 </main>
 <script>
 document.addEventListener("click", function (e) {
-  if (e.target.classList.contains("add-subtopic")) {
+  if (e.target.classList.contains("add-row")) {
     var list = e.target.previousElementSibling;
     var row = document.createElement("div");
     row.className = "subtopic-row";
     var input = document.createElement("input");
-    input.name = "subtopics";
-    input.placeholder = "Add specific area to follow";
+    input.name = e.target.dataset.name;
+    if (e.target.dataset.type) input.type = e.target.dataset.type;
+    input.placeholder = e.target.dataset.placeholder || "";
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "alt remove-subtopic";
-    btn.setAttribute("aria-label", "Remove subtopic");
+    btn.className = "alt remove-row";
+    btn.setAttribute("aria-label", e.target.dataset.label || "Remove");
     btn.textContent = "×";
     row.append(input, btn);
     list.append(row);
     input.focus();
-  } else if (e.target.classList.contains("remove-subtopic")) {
+  } else if (e.target.classList.contains("remove-row")) {
     e.target.closest(".subtopic-row").remove();
   }
 });
