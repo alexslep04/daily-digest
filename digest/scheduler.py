@@ -83,9 +83,10 @@ def _notice(store, slot, state, now):
         _finish(store, slot, state, now)
 
 
-def run(store, slot, now):
+def run(store, slot, now, record=True):
     with _lock:
-        state = store.runs().get(slot.key, dict(started=now.timestamp(), day=str(slot.day), name=slot.name))
+        state = store.runs().get(slot.key, dict(started=now.timestamp(), day=str(slot.day),
+                                                name=slot.name, record=record))
         if "finished" in state or state.get("retry", 0) > now.timestamp():
             return
         if "notice" in state:
@@ -126,7 +127,7 @@ def run(store, slot, now):
                 continue
             state[channel] = True
             store.save_run(slot.key, state)
-        if state.get("email") or state.get("telegram"):
+        if state.get("record", True) and (state.get("email") or state.get("telegram")):
             delivered = [s for s in digest.sections if
                          (s.topic.email and state.get("email")) or
                          (s.topic.telegram and state.get("telegram"))]
@@ -138,12 +139,12 @@ def run(store, slot, now):
         _finish(store, slot, state, now)
 
 
-def send_now(store):
+def send_now(store, record=True):
     now = datetime.now(UTC)
     slot = max((pair for pair in _schedule(store.load(), now) if pair[1] <= now),
                key=lambda pair: pair[1])[0]
     day = now.astimezone(ZoneInfo(store.load().timezone)).date()
-    run(store, Slot(slot.name, day, uuid4().hex), now)
+    run(store, Slot(slot.name, day, uuid4().hex), now, record=record)
 
 
 class Scheduler:

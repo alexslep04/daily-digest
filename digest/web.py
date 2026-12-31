@@ -160,7 +160,8 @@ def _action(app, form, username, store, links):
         send_email(store, Digest("morning", datetime.now().date(), [sample], []))
         return "Test email sent."
     if action == "send":
-        threading.Thread(target=send_now, args=(store,), daemon=True).start()
+        record = "record" in form
+        threading.Thread(target=send_now, args=(store, record), daemon=True).start()
         return "Digest requested. Refresh to see progress."
     if action in ("issue", "check", "test_bot"):
         bot = form["bot"]

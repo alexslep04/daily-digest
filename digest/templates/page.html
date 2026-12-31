@@ -215,8 +215,10 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <article><h2>5. Test &amp; Status</h2>
 <p>Open <strong>Status</strong> to check recent runs, see any delivery errors, trigger <strong>Send a digest now</strong>, or change your login password.</p></article>
 {% elif page=='status' %}
-<h1>Status</h1><article>{{ button('send','Send a digest now','') }}
-<p>Manual delivery counts toward your next digest.</p>
+<h1>Status</h1><article><form method="post">{{ fields('send') }}
+<label><input type="checkbox" name="record">Count toward next digest (skip these stories next time)</label>
+<button>Send a digest now</button></form>
+<p>Leave unchecked for a test run that won’t skip these stories in your next scheduled digest.</p>
 {% for r in runs %}<hr><strong>{{ r.day }} · {{ r.name|title }}</strong>
 <p>{{ r.error or ('Skipped' if r.skipped else 'Finished' if r.finished else 'In progress') }}</p>
 {% for issue in r.problems|default([])|unique %}<p>{{ issue }}</p>{% endfor %}
