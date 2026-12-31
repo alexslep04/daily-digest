@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+from .accounts import AccountError, Accounts
 from .ai import AIError, connect
 from .chatgpt import ChatGPT
 from .deliver import Bot, DeliveryError, TelegramError, send_email
@@ -21,6 +22,7 @@ from .scheduler import Scheduler, send_now
 from .settings import Change, Topic, apply_change
 
 PAGES = ("topics", "schedule", "ai", "delivery", "status")
+ADMIN_PAGES = (*PAGES, "admin")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
@@ -111,12 +113,37 @@ def _change(form):
     return Change(action, target, values)
 
 
-def _action(app, form):
-    store = app.state.store
+def _action(app, form, username, store, links):
     action = form["action"]
+    if action == "create_invite":
+        if username != "admin":
+            raise ValueError()
+        share = "share_email" in form
+        code = app.state.accounts.create_invite(form.get("note", ""), share_email=share)
+        return f"Invite code created: {code}"
+    if action == "revoke_invite":
+        if username != "admin":
+            raise ValueError()
+        ok = app.state.accounts.revoke_invite(form["code"])
+        return "Invite revoked." if ok else "Invite already used or not found."
+    if action == "delete_user":
+        if username != "admin":
+            raise ValueError()
+        target_user = form["username"]
+        ok = app.state.accounts.delete_user(target_user)
+        if ok:
+            for key, (_, _, owner) in list(app.state.sessions.items()):
+                if owner == target_user:
+                    app.state.sessions.pop(key, None)
+            app.state.links_by_user.pop(target_user, None)
+        return f"Deleted user {target_user}." if ok else "User not found."
     if action == "connect":
+        if username != "admin":
+            raise ValueError()
         return start_login(store)
     if action == "disconnect":
+        if username != "admin":
+            raise ValueError()
         ChatGPT(store).disconnect()
         return "Disconnected."
     if action == "test_ai":
@@ -149,10 +176,10 @@ def _action(app, form):
                 for suffix in ("_offset", "_chat"):
                     store.set_secret(bot + suffix, None)
                 store.set_secret(bot + "_token", token)
-            code = app.state.links.issue(bot)
+            code = links.issue(bot)
             return f"Send {code} to @{info['username']} in a private chat within 10 minutes, then choose Check link."
         if action == "check":
-            return "Linked." if app.state.links.check(bot) else "Code not found. Check the chat and try again."
+            return "Linked." if links.check(bot) else "Code not found. Check the chat and try again."
         chat = store.get_secret(bot + "_chat")
         if not chat:
             raise ValueError()
@@ -161,8 +188,10 @@ def _action(app, form):
     if action == "password":
         if not form["password"].strip():
             raise ValueError()
-        store.set_secret("page_password", form["password"])
-        app.state.sessions.clear()
+        app.state.accounts.set_password(username, form["password"])
+        for key, (_, _, owner) in list(app.state.sessions.items()):
+            if owner == username:
+                app.state.sessions.pop(key, None)
         return RedirectResponse("/login", 303)
     change = _change(form)
     old = store.load()
@@ -181,10 +210,12 @@ def _action(app, form):
 
 
 def create_app(store):
+    accounts = Accounts(store)
+
     @asynccontextmanager
     async def lifespan(app):
-        scheduler = Scheduler(store)
-        editor = Editor(store)
+        scheduler = Scheduler(store, stores=lambda: [s for _, s in accounts.all_stores()])
+        editor = Editor(store, stores=lambda: accounts.all_stores())
         scheduler.start()
         editor.start()
         yield
@@ -193,8 +224,10 @@ def create_app(store):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
+    app.state.accounts = accounts
     app.state.sessions = {}
     app.state.links = Links(store)
+    app.state.links_by_user = {"admin": app.state.links}
     app.state.setup = None if store.get_secret("page_password") else secrets.token_urlsafe(12)
     if app.state.setup:
         print("Daily Digest setup code:", app.state.setup, flush=True)
@@ -213,8 +246,13 @@ def create_app(store):
     def root():
         return RedirectResponse("/topics", 303)
 
+    def user_links(username, user_store):
+        if username not in app.state.links_by_user:
+            app.state.links_by_user[username] = Links(user_store)
+        return app.state.links_by_user[username]
+
     def handle(request, page, form):
-        if page not in (*PAGES, "login", "logout"):
+        if page not in (*ADMIN_PAGES, "login", "logout", "register"):
             return PlainTextResponse("Not found", 404)
         sid = request.cookies.get("digest", "")
         sessions = app.state.sessions
@@ -222,35 +260,58 @@ def create_app(store):
         for key, (_, expiry, _) in list(sessions.items()):
             if expiry <= now:
                 sessions.pop(key, None)
-        csrf, _, owner = sessions.get(sid, ("", 0, False))
-        if not owner and page != "login":
+        csrf, _, owner = sessions.get(sid, ("", 0, None))
+        if owner is True:
+            owner = "admin"
+        elif owner is False:
+            owner = None
+        if owner and owner != "admin" and not accounts.get_user(owner):
+            sessions.pop(sid, None)
+            owner = None
+        if not owner and page not in ("login", "register"):
             return RedirectResponse("/login", 303)
+        if page == "admin" and owner != "admin":
+            return PlainTextResponse("Forbidden", 403)
         if form is not None and (not csrf or csrf != form.get("csrf")):
             return PlainTextResponse("Invalid form. Reload the page.", 403)
         if not csrf:
             sid, csrf = secrets.token_urlsafe(), secrets.token_urlsafe()
-            sessions[sid] = (csrf, now + 900, False)
+            sessions[sid] = (csrf, now + 900, None)
+        is_admin = owner == "admin"
+        nav_pages = ADMIN_PAGES if is_admin else PAGES
+        user_store = accounts.store_for(owner) if owner else store
 
         def render(message="", status=200):
-            data = dict(page=page, pages=PAGES, csrf=csrf, setup=bool(app.state.setup),
-                        message=message, models={})
-            if owner and page in PAGES:
-                flags = {k: bool(store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
+            data = dict(page=page, pages=nav_pages, csrf=csrf, setup=bool(app.state.setup),
+                        message=message, models={}, username=owner or "", is_admin=is_admin)
+            if owner and page in ADMIN_PAGES:
+                flags = {k: bool(user_store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}
-                runs = sorted(store.runs().values(), key=lambda r: r["started"], reverse=True)
-                settings = store.load()
+                runs = sorted(user_store.runs().values(), key=lambda r: r["started"], reverse=True)
+                settings = user_store.load()
                 data.update(s=settings, flags=flags, runs=runs)
                 if page == "ai":
                     providers = {}
-                    if flags["chatgpt_session"]:
-                        providers["chatgpt"] = ChatGPT(store)
+                    if is_admin and flags["chatgpt_session"]:
+                        providers["chatgpt"] = ChatGPT(user_store)
                     if settings.ai.kind == "compatible" and settings.ai.base_url:
-                        providers["compatible"] = connect(store)
+                        providers["compatible"] = connect(user_store)
                     for kind, provider in providers.items():
                         try:
                             data["models"][kind] = provider.models()
                         except AIError:
                             data["models"][kind] = []
+                if page == "admin":
+                    users = []
+                    for row in accounts.list_users():
+                        u_store = accounts.store_for(row["username"])
+                        u_runs = sorted(u_store.runs().values(), key=lambda r: r["started"], reverse=True)
+                        users.append(dict(
+                            username=row["username"],
+                            topics=len(u_store.load().topics),
+                            last_run=u_runs[0] if u_runs else None,
+                        ))
+                    data.update(invites=accounts.list_invites(), users=users)
             response = templates.TemplateResponse(request=request, name="page.html", context=data,
                                                   status_code=status)
             response.set_cookie("digest", sid, httponly=True, samesite="lax")
@@ -258,26 +319,45 @@ def create_app(store):
 
         if form is None:
             return render()
+        if page == "register":
+            with auth_lock:
+                failures[:] = [stamp for stamp in failures if stamp > clock() - 60]
+                if len(failures) >= 5:
+                    return render("Please wait a minute before trying again.", 429)
+                try:
+                    new_user = accounts.register(form.get("code", ""), form.get("username", ""),
+                                                 form.get("password", ""))
+                except AccountError as exc:
+                    failures.append(clock())
+                    return render(str(exc), 400)
+                failures.clear()
+                sessions.pop(sid, None)
+                sid = secrets.token_urlsafe()
+                sessions[sid] = (secrets.token_urlsafe(), clock() + 43200, new_user)
+                response = RedirectResponse("/topics", 303)
+                response.set_cookie("digest", sid, httponly=True, samesite="lax")
+                return response
         if page == "login":
             with auth_lock:
                 failures[:] = [stamp for stamp in failures if stamp > clock() - 60]
                 if len(failures) >= 5:
                     return render("Please wait a minute before trying again.", 429)
                 password = form.get("password", "")
+                entered_user = (form.get("username") or "admin").strip().lower()
                 if app.state.setup:
-                    ok = bool(password.strip()) and form.get("code") == app.state.setup
+                    ok = entered_user == "admin" and bool(password.strip()) and form.get("code") == app.state.setup
                     if ok:
                         store.set_secret("page_password", password)
                         app.state.setup = None
                 else:
-                    ok = store.verify_password(password)
+                    ok = accounts.verify(entered_user, password)
                 if not ok:
                     failures.append(clock())
                     return render("Check your sign-in details.", 401)
                 failures.clear()
                 sessions.pop(sid, None)
                 sid = secrets.token_urlsafe()
-                sessions[sid] = (secrets.token_urlsafe(), clock() + 43200, True)
+                sessions[sid] = (secrets.token_urlsafe(), clock() + 43200, entered_user)
                 response = RedirectResponse("/topics", 303)
                 response.set_cookie("digest", sid, httponly=True, samesite="lax")
                 return response
@@ -285,7 +365,7 @@ def create_app(store):
             sessions.pop(sid, None)
             return RedirectResponse("/login", 303)
         try:
-            result = _action(app, form)
+            result = _action(app, form, owner, user_store, user_links(owner, user_store))
         except TelegramError as exc:
             return render(exc.reason, 400)
         except (AIError, DeliveryError):

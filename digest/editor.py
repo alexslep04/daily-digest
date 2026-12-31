@@ -64,13 +64,15 @@ def _test_smtp(store, password: str):
 
 class Editor:
     def __init__(self, store, ai_factory=connect, bot=None, clock=time.monotonic,
-                 bot_factory=Bot, smtp_tester=_test_smtp):
+                 bot_factory=Bot, smtp_tester=_test_smtp, stores=None):
         self.store = store
         self.ai_factory = ai_factory
         self._fixed_bot = bot
         self.clock = clock
         self.bot_factory = bot_factory
         self.smtp_tester = smtp_tester
+        self.stores = stores
+        self._children = {}
         self.pending = {}
         self.awaiting_secret = None
         self.lock = threading.Lock()
@@ -413,17 +415,34 @@ class Editor:
 
     def _loop(self):
         while not self.stop_event.is_set():
-            try:
-                if not (self.store.get_secret("editor_token") and self.store.get_secret("editor_chat")):
-                    self.stop_event.wait(5)
-                    continue
-                bot = self._bot()
-                offset = int(self.store.get_secret("editor_offset") or 0)
-                updates = bot.call("getUpdates", offset=offset, timeout=20,
-                                   allowed_updates=["message", "callback_query"])
-                for update in updates:
-                    self.store.set_secret("editor_offset", str(update["update_id"] + 1))
-                    self.handle(update)
-            except Exception as exc:
-                logging.error("Editor failed (%s)", type(exc).__name__)
+            pairs = self.stores() if self.stores else [("admin", self.store)]
+            active = []
+            for name, target in pairs:
+                if target.get_secret("editor_token") and target.get_secret("editor_chat"):
+                    active.append((name, target))
+            if not active:
                 self.stop_event.wait(5)
+                continue
+            poll_timeout = 20 if len(active) == 1 else 2
+            for name, target in active:
+                if self.stop_event.is_set():
+                    break
+                if name == "admin" and target is self.store:
+                    worker = self
+                else:
+                    worker = self._children.get(name)
+                    if worker is None or worker.store is not target:
+                        worker = Editor(target, ai_factory=self.ai_factory, clock=self.clock,
+                                        bot_factory=self.bot_factory, smtp_tester=self.smtp_tester)
+                        self._children[name] = worker
+                try:
+                    bot = worker._bot()
+                    offset = int(target.get_secret("editor_offset") or 0)
+                    updates = bot.call("getUpdates", offset=offset, timeout=poll_timeout,
+                                       allowed_updates=["message", "callback_query"])
+                    for update in updates:
+                        target.set_secret("editor_offset", str(update["update_id"] + 1))
+                        worker.handle(update)
+                except Exception as exc:
+                    logging.error("Editor failed (%s)", type(exc).__name__)
+                    self.stop_event.wait(2)

@@ -68,10 +68,25 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <h1>{{ 'Set up Daily Digest' if setup else 'Sign in' }}</h1>
 <form method="post">{{ fields() }}
 {% if setup %}<p>Use the one-time code printed in the terminal where you started the app.</p>
-<label>Setup code<input required name="code" autocomplete="one-time-code"></label>{% endif %}
-<label>{{ 'Create owner password' if setup else 'Owner password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
+<label>Setup code<input required name="code" autocomplete="one-time-code"></label>
+{% else %}<label>Username<input name="username" placeholder="admin" autocomplete="username"></label>{% endif %}
+<label>{{ 'Create owner password' if setup else 'Password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
 <button>{{ 'Create password' if setup else 'Sign in' }}</button>
-</form></article>
+</form>
+{% if not setup %}<p style="margin-top:16px">Have an invite code? <a style="color:#12655a;padding:0" href="/register">Create an account</a></p>{% endif %}
+</article>
+{% elif page=='register' %}
+<article class="login">
+<h1>Create an account</h1>
+<p>Enter the one-time invite code you received from the admin.</p>
+<form method="post">{{ fields() }}
+<label>Invite code<input required name="code" autocomplete="one-time-code"></label>
+<label>Username<input required name="username" placeholder="lowercase letters or numbers" autocomplete="username"></label>
+<label>Password<input type="password" required name="password" autocomplete="new-password"></label>
+<button>Create account</button>
+</form>
+<p style="margin-top:16px"><a style="color:#12655a;padding:0" href="/login">Back to sign in</a></p>
+</article>
 {% elif page=='topics' %}
 <h1>Topics</h1><p>Choose what to follow and where each digest goes.</p>
 {% for t in s.topics %}
@@ -108,12 +123,12 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% if kind in models and not choices %}<p>Could not load models. Your saved selection is unchanged. <a style="color:#12655a" href="/ai">Retry</a></p>{% endif %}
 {% endmacro %}
 <div class="notice">Active connection · {{ 'ChatGPT' if s.ai.kind == 'chatgpt' else 'OpenAI-compatible' }} · {{ s.ai.model or 'Automatic' }}</div>
-<article><h2>ChatGPT</h2>
+{% if is_admin %}<article><h2>ChatGPT</h2>
 {% if flags.chatgpt_session %}
 <form method="post">{{ fields('set_ai') }}{{ picker('chatgpt') }}
 <button>Save ChatGPT model</button></form>
 {% else %}<p>Connect your account to see available models.</p>{% endif %}
-<div class="actions">{{ button('connect','Continue with ChatGPT') }}{% if flags.chatgpt_session %}{{ button('disconnect','Disconnect','danger') }}{% endif %}</div></article>
+<div class="actions">{{ button('connect','Continue with ChatGPT') }}{% if flags.chatgpt_session %}{{ button('disconnect','Disconnect','danger') }}{% endif %}</div></article>{% else %}<article><h2>ChatGPT</h2><p>ChatGPT sign-in is only available to the admin. Configure an OpenAI-compatible API server below instead.</p></article>{% endif %}
 <article><h2>OpenAI-compatible server</h2><form method="post">{{ fields('set_ai') }}
 <label>Compatible API address<input type="url" name="base_url" value="{{ s.ai.base_url }}"></label>
 <label>API key<input type="password" name="ai_key" placeholder="{{ 'Saved' if flags.ai_key else 'Optional' }}" autocomplete="off"></label>
@@ -142,6 +157,24 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% endfor %}</div>
 <button type="button" class="alt add-row" data-name="to" data-type="email" data-placeholder="name@example.com" data-label="Remove recipient" style="margin-top:8px">Add recipient</button></div>
 <button>Save email</button></form><div class="actions">{{ button('test_email','Send test email') }}</div></article>
+{% elif page=='admin' %}
+<h1>Admin</h1>
+<article><h2>Create invite code</h2><p>Each code works once to create a new account with its own private topics, schedule, and delivery settings.</p>
+<form method="post">{{ fields('create_invite') }}
+<label>Note <small>· Optional, e.g. who this is for</small><input name="note" placeholder="Friend's name"></label>
+<label><input type="checkbox" name="share_email">Copy my email sender settings (SMTP host, username, app password) to this account</label>
+<button>Generate invite code</button></form></article>
+<article><h2>Invite codes</h2>
+{% for inv in invites %}<hr><strong>{{ inv.code }}</strong>{% if inv.note %} · {{ inv.note }}{% endif %}
+<p>{{ 'Used by ' + inv.used_by if inv.used_by else 'Unused' }}{% if inv.share_email %} · shares email sender{% endif %}</p>
+{% if not inv.used_by %}<form method="post">{{ fields('revoke_invite') }}<input type="hidden" name="code" value="{{ inv.code }}"><button class="alt">Revoke</button></form>{% endif %}
+{% else %}<p>No invite codes yet.</p>{% endfor %}</article>
+<article><h2>Users</h2>
+{% for u in users %}<hr><strong>{{ u.username }}</strong> · {{ u.topics }} topic{{ '' if u.topics == 1 else 's' }}
+<p>{% if u.last_run %}Last run: {{ u.last_run.day }} {{ u.last_run.name|title }} ({{ u.last_run.error or ('Done' if u.last_run.finished else 'Running') }}){% else %}No runs yet{% endif %}</p>
+<form method="post">{{ fields('delete_user') }}<input type="hidden" name="username" value="{{ u.username }}">
+<label><input type="checkbox" required>Remove {{ u.username }}'s login</label><button class="danger">Delete user</button></form>
+{% else %}<p>No invited users yet.</p>{% endfor %}</article>
 {% elif page=='status' %}
 <h1>Status</h1><article>{{ button('send','Send a digest now','') }}
 <p>Manual delivery counts toward your next digest.</p>

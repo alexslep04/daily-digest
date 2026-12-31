@@ -147,8 +147,9 @@ def send_now(store):
 
 
 class Scheduler:
-    def __init__(self, store):
+    def __init__(self, store, stores=None):
         self.store = store
+        self.stores = stores
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -159,28 +160,31 @@ class Scheduler:
         self.stop_event.set()
         self.thread.join()
 
-    def tick(self, now):
-        settings = self.store.load()
-        runs = self.store.runs()
-        last = self.store.last_tick(now)
+    def tick(self, now, store=None):
+        target = store or self.store
+        settings = target.load()
+        runs = target.runs()
+        last = target.last_tick(now)
         if now - last >= timedelta(hours=4):
             for missed, when in _schedule(settings, now, (now - last).days + 2):
                 if (last < when <= now - timedelta(hours=4) and missed.key not in runs
                         and any(not t.paused and getattr(t, missed.name) for t in settings.topics)):
                     state = dict(started=now.timestamp(), name=missed.name, day=str(missed.day),
                                  error="Offline", notice=f"Missed {missed.day} {missed.name} while offline.")
-                    _notice(self.store, missed, state, now)
+                    _notice(target, missed, state, now)
         for key, state in runs.items():
             if "finished" not in state and state.get("retry", 0) <= now.timestamp():
-                run(self.store, Slot(state["name"], date.fromisoformat(state["day"]), key), now)
+                run(target, Slot(state["name"], date.fromisoformat(state["day"]), key), now)
         slot = due(settings, runs, now)
         if slot:
-            run(self.store, slot, now)
+            run(target, slot, now)
 
     def _loop(self):
         while not self.stop_event.is_set():
-            try:
-                self.tick(datetime.now(UTC))
-            except Exception as exc:
-                logging.error("Scheduler failed (%s)", type(exc).__name__)
+            targets = self.stores() if self.stores else [self.store]
+            for target in targets:
+                try:
+                    self.tick(datetime.now(UTC), target)
+                except Exception as exc:
+                    logging.error("Scheduler failed (%s)", type(exc).__name__)
             self.stop_event.wait(30)
