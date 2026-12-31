@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from .ai import AIError, connect
 from .chatgpt import ChatGPT
 from .deliver import Bot, DeliveryError, TelegramError, send_email
+from .editor import Editor
 from .pipeline import Digest, Section
 from .scheduler import Scheduler, send_now
 from .settings import Change, Topic, apply_change
@@ -183,8 +184,11 @@ def create_app(store):
     @asynccontextmanager
     async def lifespan(app):
         scheduler = Scheduler(store)
+        editor = Editor(store)
         scheduler.start()
+        editor.start()
         yield
+        editor.stop()
         scheduler.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
