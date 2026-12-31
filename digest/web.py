@@ -21,7 +21,7 @@ from .pipeline import Digest, Section
 from .scheduler import Scheduler, send_now
 from .settings import Change, Topic, apply_change
 
-PAGES = ("topics", "schedule", "ai", "delivery", "status")
+PAGES = ("topics", "schedule", "ai", "delivery", "status", "setup")
 ADMIN_PAGES = (*PAGES, "admin")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
@@ -118,8 +118,10 @@ def _action(app, form, username, store, links):
     if action == "create_invite":
         if username != "admin":
             raise ValueError()
-        share = "share_email" in form
-        code = app.state.accounts.create_invite(form.get("note", ""), share_email=share)
+        share_email = "share_email" in form
+        share_ai = "share_ai" in form
+        code = app.state.accounts.create_invite(form.get("note", ""),
+                                                share_email=share_email, share_ai=share_ai)
         return f"Invite code created: {code}"
     if action == "revoke_invite":
         if username != "admin":

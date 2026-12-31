@@ -12,7 +12,7 @@ from .store import Store, _hash
 
 _USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
 _RESERVED = {"admin", "root", "system", "login", "logout", "register", "topics",
-             "schedule", "ai", "delivery", "status"}
+             "schedule", "ai", "delivery", "status", "setup"}
 
 
 class AccountError(ValueError):
@@ -38,10 +38,14 @@ class Accounts:
                 code TEXT PRIMARY KEY,
                 note TEXT NOT NULL,
                 share_email INTEGER NOT NULL DEFAULT 0,
+                share_ai INTEGER NOT NULL DEFAULT 0,
                 created_at REAL NOT NULL,
                 used_by TEXT,
                 used_at REAL
             )""")
+            cols = {row[1] for row in db.execute("PRAGMA table_info(invites)")}
+            if "share_ai" not in cols:
+                db.execute("ALTER TABLE invites ADD COLUMN share_ai INTEGER NOT NULL DEFAULT 0")
 
     def store_for(self, username: str) -> Store:
         if username == "admin":
@@ -96,12 +100,12 @@ class Accounts:
             if not cur.rowcount:
                 raise AccountError("User not found.")
 
-    def create_invite(self, note: str = "", share_email: bool = False) -> str:
+    def create_invite(self, note: str = "", share_email: bool = False, share_ai: bool = False) -> str:
         code = secrets.token_urlsafe(9)
         with closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute(
-                "INSERT INTO invites (code, note, share_email, created_at) VALUES (?, ?, ?, ?)",
-                (code, note.strip(), int(bool(share_email)), time.time()),
+                "INSERT INTO invites (code, note, share_email, share_ai, created_at) VALUES (?, ?, ?, ?, ?)",
+                (code, note.strip(), int(bool(share_email)), int(bool(share_ai)), time.time()),
             )
         return code
 
@@ -129,9 +133,9 @@ class Accounts:
         with closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             invite = db.execute(
-                "SELECT code, share_email, used_by FROM invites WHERE code=?", (code,)
+                "SELECT code, share_email, share_ai, used_by FROM invites WHERE code=?", (code,)
             ).fetchone()
-            if not invite or invite[2] is not None:
+            if not invite or invite[3] is not None:
                 raise AccountError("Invalid or already-used invite code.")
             exists = db.execute("SELECT 1 FROM users WHERE username=?", (user,)).fetchone()
             if exists:
@@ -145,6 +149,7 @@ class Accounts:
                 (user, now, code),
             )
             share_email = bool(invite[1])
+            share_ai = bool(invite[2])
         user_store = self.store_for(user)
         if share_email:
             admin_email = self.admin_store.load().email
@@ -157,6 +162,17 @@ class Accounts:
                     "to": "",
                 }))
                 user_store.set_secret("email_password", admin_pw)
+        if share_ai:
+            admin_ai = self.admin_store.load().ai
+            if admin_ai.kind == "compatible" and admin_ai.base_url:
+                apply_change(user_store, Change("set_ai", None, {
+                    "kind": "compatible",
+                    "base_url": admin_ai.base_url,
+                    "model": admin_ai.model,
+                }))
+                admin_key = self.admin_store.get_secret("ai_key")
+                if admin_key:
+                    user_store.set_secret("ai_key", admin_key)
         return user
 
     def delete_user(self, username: str) -> bool:

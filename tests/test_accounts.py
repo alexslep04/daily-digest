@@ -83,3 +83,14 @@ def test_invite_without_shared_email_and_revoke(tmp_path):
     code2 = accounts.create_invite("Carol", share_email=False)
     accounts.register(code2, "carol", "carol-pass")
     assert accounts.store_for("carol").get_secret("email_password") is None
+
+    apply_change(store, Change("set_ai", None, {
+        "kind": "compatible", "base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-4o-mini",
+    }))
+    store.set_secret("ai_key", "sk-shared-test")
+    code3 = accounts.create_invite("Dave", share_ai=True)
+    accounts.register(code3, "dave", "dave-pass")
+    dave_store = accounts.store_for("dave")
+    assert dave_store.load().ai.base_url == "https://openrouter.ai/api/v1"
+    assert dave_store.load().ai.model == "openai/gpt-4o-mini"
+    assert dave_store.get_secret("ai_key") == "sk-shared-test"

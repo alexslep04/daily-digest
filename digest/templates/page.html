@@ -163,10 +163,11 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <form method="post">{{ fields('create_invite') }}
 <label>Note <small>· Optional, e.g. who this is for</small><input name="note" placeholder="Friend's name"></label>
 <label><input type="checkbox" name="share_email">Copy my email sender settings (SMTP host, username, app password) to this account</label>
+<label><input type="checkbox" name="share_ai">Copy my OpenAI-compatible AI settings (does not copy ChatGPT sign-in)</label>
 <button>Generate invite code</button></form></article>
 <article><h2>Invite codes</h2>
 {% for inv in invites %}<hr><strong>{{ inv.code }}</strong>{% if inv.note %} · {{ inv.note }}{% endif %}
-<p>{{ 'Used by ' + inv.used_by if inv.used_by else 'Unused' }}{% if inv.share_email %} · shares email sender{% endif %}</p>
+<p>{{ 'Used by ' + inv.used_by if inv.used_by else 'Unused' }}{% if inv.share_email %} · shares email sender{% endif %}{% if inv.share_ai %} · shares AI{% endif %}</p>
 {% if not inv.used_by %}<form method="post">{{ fields('revoke_invite') }}<input type="hidden" name="code" value="{{ inv.code }}"><button class="alt">Revoke</button></form>{% endif %}
 {% else %}<p>No invite codes yet.</p>{% endfor %}</article>
 <article><h2>Users</h2>
@@ -175,6 +176,16 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <form method="post">{{ fields('delete_user') }}<input type="hidden" name="username" value="{{ u.username }}">
 <label><input type="checkbox" required>Remove {{ u.username }}'s login</label><button class="danger">Delete user</button></form>
 {% else %}<p>No invited users yet.</p>{% endfor %}</article>
+{% elif page=='setup' %}
+<h1>Setup</h1>
+<article>
+<p><strong>1. Topics:</strong> Add what you want to follow (plus optional subtopics) and check Morning, Night, Email, or Telegram.</p>
+<p><strong>2. Schedule:</strong> Set your Morning/Night times and time zone.</p>
+<p><strong>3. AI:</strong> On <strong>AI</strong>, enter an OpenAI-compatible base URL, API key, and model ID (e.g. OpenRouter <code>https://openrouter.ai/api/v1</code>, OpenAI <code>https://api.openai.com/v1</code>, or Gemini <code>https://generativelanguage.googleapis.com/v1beta/openai</code>), save, and click <strong>Test active connection</strong>.</p>
+<p><strong>4. Email:</strong> On <strong>Delivery → Email</strong>, add your address under <strong>Recipients</strong>, save, and click <strong>Send test email</strong>. <small>(If SMTP isn’t pre-filled by the admin, enter your Gmail + a 16-letter App Password from <code>myaccount.google.com/apppasswords</code>.)</small></p>
+<p><strong>5. Telegram (optional):</strong> Message <strong>@BotFather</strong> → <code>/newbot</code>, paste the token on <strong>Delivery</strong>, click <strong>Get link code</strong>, send the code to your bot, then click <strong>Check link</strong>.</p>
+<p><small>If you also link an <strong>Editor bot</strong>, text it in plain English or use: <code>/topics</code> · <code>/pause</code> · <code>/resume</code> · <code>/times</code> · <code>/ai</code> · <code>/status</code> · <code>/secret</code></small></p>
+</article>
 {% elif page=='status' %}
 <h1>Status</h1><article>{{ button('send','Send a digest now','') }}
 <p>Manual delivery counts toward your next digest.</p>
