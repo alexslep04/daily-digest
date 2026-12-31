@@ -164,11 +164,13 @@ class Accounts:
                 user_store.set_secret("email_password", admin_pw)
         if share_ai:
             admin_ai = self.admin_store.load().ai
-            if admin_ai.kind == "compatible" and admin_ai.base_url:
+            compat_model = admin_ai.compatible_model or (admin_ai.model if admin_ai.kind == "compatible" else "")
+            if admin_ai.base_url and compat_model:
                 apply_change(user_store, Change("set_ai", None, {
                     "kind": "compatible",
                     "base_url": admin_ai.base_url,
-                    "model": admin_ai.model,
+                    "model": compat_model,
+                    "compatible_model": compat_model,
                 }))
                 admin_key = self.admin_store.get_secret("ai_key")
                 if admin_key:

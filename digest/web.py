@@ -100,8 +100,11 @@ def _change(form):
         if form["kind"] == "compatible":
             values["base_url"] = form["base_url"].strip()
             values["model"] = form.get("custom_model", "").strip() or form["model"]
+            values["compatible_model"] = values["model"]
             if not values["base_url"] or not values["model"]:
                 raise ValueError()
+        else:
+            values["fallback"] = "fallback" in form
     elif action in ("add_topic", "edit_topic"):
         values = dict(name=form["name"], note=form["note"],
                       subtopics=[line.strip() for item in form.getlist("subtopics")

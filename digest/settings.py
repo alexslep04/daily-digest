@@ -77,6 +77,8 @@ class AIConfig(Model):
     kind: Literal["chatgpt", "compatible"] = "chatgpt"
     base_url: str = ""
     model: str = ""
+    compatible_model: str = ""
+    fallback: bool = False
 
     @field_validator("base_url")
     @classmethod

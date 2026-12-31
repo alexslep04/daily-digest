@@ -112,7 +112,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% elif page=='ai' %}
 <h1>AI connection</h1>
 {% macro picker(kind) %}
-{% set current = s.ai.model if s.ai.kind == kind else '' %}
+{% set current = s.ai.model if s.ai.kind == kind else (s.ai.compatible_model if kind == 'compatible' else '') %}
 {% set choices = models.get(kind, []) %}
 <input type="hidden" name="kind" value="{{ kind }}">
 <label>Model<select name="model">
@@ -124,11 +124,16 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% endmacro %}
 <div class="notice">Active connection · {{ 'ChatGPT' if s.ai.kind == 'chatgpt' else 'OpenAI-compatible' }} · {{ s.ai.model or 'Automatic' }}</div>
 {% if is_admin %}<article><h2>ChatGPT</h2>
+<form method="post">{{ fields() }}
 {% if flags.chatgpt_session %}
-<form method="post">{{ fields('set_ai') }}{{ picker('chatgpt') }}
-<button>Save ChatGPT model</button></form>
-{% else %}<p>Connect your account to see available models.</p>{% endif %}
-<div class="actions">{{ button('connect','Continue with ChatGPT') }}{% if flags.chatgpt_session %}{{ button('disconnect','Disconnect','danger') }}{% endif %}</div></article>{% else %}<article><h2>ChatGPT</h2><p>ChatGPT sign-in is only available to the admin. Configure an OpenAI-compatible API server below instead.</p></article>{% endif %}
+{{ picker('chatgpt') }}
+<label><input type="checkbox" name="fallback" {% if s.ai.fallback %}checked{% endif %}>Fall back to OpenAI-compatible server if ChatGPT is rate-limited or unavailable</label>
+{% else %}<input type="hidden" name="kind" value="chatgpt"><input type="hidden" name="model" value=""><p>Connect your account to see available models.</p>{% endif %}
+<div class="actions">
+{% if flags.chatgpt_session %}<button name="action" value="set_ai">Save ChatGPT model</button>{% endif %}
+<button name="action" value="connect" class="alt" formnovalidate>Continue with ChatGPT</button>
+{% if flags.chatgpt_session %}<button name="action" value="disconnect" class="danger" formnovalidate>Disconnect</button>{% endif %}
+</div></form></article>{% else %}<article><h2>ChatGPT</h2><p>ChatGPT sign-in is only available to the admin. Configure an OpenAI-compatible API server below instead.</p></article>{% endif %}
 <article><h2>OpenAI-compatible server</h2><form method="post">{{ fields('set_ai') }}
 <label>Compatible API address<input type="url" name="base_url" value="{{ s.ai.base_url }}"></label>
 <label>API key<input type="password" name="ai_key" placeholder="{{ 'Saved' if flags.ai_key else 'Optional' }}" autocomplete="off"></label>

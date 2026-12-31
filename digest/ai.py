@@ -87,10 +87,35 @@ class Compatible:
             return text
 
 
+class FallbackAI:
+    def __init__(self, primary, secondary):
+        self.primary = primary
+        self.secondary = secondary
+
+    def models(self) -> list[str]:
+        return self.primary.models()
+
+    def complete(self, instructions: str, data: str) -> str:
+        try:
+            return self.primary.complete(instructions, data)
+        except AIError as exc:
+            if exc.kind in ("limit", "disconnected", "unavailable"):
+                return self.secondary.complete(instructions, data)
+            raise
+
+
 def connect(store: Store) -> AI:
     from .chatgpt import ChatGPT
 
     config = store.load().ai
     if config.kind == "compatible":
         return Compatible(config, store.get_secret("ai_key"))
-    return ChatGPT(store)
+    primary = ChatGPT(store)
+    fallback_model = config.compatible_model or ""
+    if config.fallback and config.base_url and fallback_model:
+        secondary = Compatible(
+            AIConfig(kind="compatible", base_url=config.base_url, model=fallback_model),
+            store.get_secret("ai_key"),
+        )
+        return FallbackAI(primary, secondary)
+    return primary
