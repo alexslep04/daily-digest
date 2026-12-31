@@ -178,14 +178,37 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% else %}<p>No invited users yet.</p>{% endfor %}</article>
 {% elif page=='setup' %}
 <h1>Setup</h1>
-<article>
-<p><strong>1. Topics:</strong> Add what you want to follow (plus optional subtopics) and check Morning, Night, Email, or Telegram.</p>
-<p><strong>2. Schedule:</strong> Set your Morning/Night times and time zone.</p>
-<p><strong>3. AI:</strong> On <strong>AI</strong>, enter an OpenAI-compatible base URL, API key, and model ID (e.g. OpenRouter <code>https://openrouter.ai/api/v1</code>, OpenAI <code>https://api.openai.com/v1</code>, or Gemini <code>https://generativelanguage.googleapis.com/v1beta/openai</code>), save, and click <strong>Test active connection</strong>.</p>
-<p><strong>4. Email:</strong> On <strong>Delivery → Email</strong>, add your address under <strong>Recipients</strong>, save, and click <strong>Send test email</strong>. <small>(If SMTP isn’t pre-filled by the admin, enter your Gmail + a 16-letter App Password from <code>myaccount.google.com/apppasswords</code>.)</small></p>
-<p><strong>5. Telegram (optional):</strong> Message <strong>@BotFather</strong> → <code>/newbot</code>, paste the token on <strong>Delivery</strong>, click <strong>Get link code</strong>, send the code to your bot, then click <strong>Check link</strong>.</p>
-<p><small>If you also link an <strong>Editor bot</strong>, text it in plain English or use: <code>/topics</code> · <code>/pause</code> · <code>/resume</code> · <code>/times</code> · <code>/ai</code> · <code>/status</code> · <code>/secret</code></small></p>
-</article>
+<p>Quick guide to setting up your Daily Digest account.</p>
+
+<article><h2>1. Topics &amp; Schedule</h2>
+<p><strong>Topics:</strong> Add each area you want to follow with a short name and a plain-words <em>Overall interest</em> note to filter out noise. Use <strong>Add subtopic</strong> for specific areas that deserve their own search, then pick <strong>Morning</strong>, <strong>Night</strong>, <strong>Email</strong>, and/or <strong>Telegram</strong>.</p>
+<p><strong>Schedule:</strong> Choose your Morning time, Night time, and Time zone (e.g. <code>America/New_York</code>). Changes apply to the next digest automatically.</p></article>
+
+<article><h2>2. AI Connection</h2>
+<p>If the admin shared their AI connection with your invite, this is already filled in—just click <strong>Test active connection</strong> on the <strong>AI</strong> tab to confirm.</p>
+<p>Otherwise, pick an <strong>OpenAI-compatible</strong> provider, create an API key, and enter it under <strong>AI → OpenAI-compatible server</strong>:</p>
+<p>• <strong>OpenRouter:</strong> <code>https://openrouter.ai/api/v1</code><br>
+• <strong>OpenAI API:</strong> <code>https://api.openai.com/v1</code> (e.g. <code>gpt-4o-mini</code>)<br>
+• <strong>Google Gemini:</strong> <code>https://generativelanguage.googleapis.com/v1beta/openai</code></p>
+<p>Save your model ID, then click <strong>Test active connection</strong>.{% if is_admin %} <small>(As admin, you can also use the ChatGPT section.)</small>{% endif %}</p></article>
+
+<article><h2>3. Email Delivery</h2>
+<p>On <strong>Delivery → Email</strong>, add your email address under <strong>Recipients</strong> (you can add multiple), click <strong>Save email</strong>, and click <strong>Send test email</strong>.</p>
+<p>If the admin shared their email sender, <strong>SMTP host</strong>, <strong>Username</strong>, and <strong>App password</strong> are already filled in (the password field stays blank and shows <em>Saved</em>). Otherwise, use your own Gmail:</p>
+<p>1. Turn on <strong>2-Step Verification</strong> in your Google Account.<br>
+2. Go to <code>myaccount.google.com/apppasswords</code>, create a password named <em>Daily Digest</em>, and copy the <strong>16-letter code</strong> (no spaces).<br>
+3. Enter your full Gmail address as <strong>Username</strong> and paste the 16-letter code as <strong>App password</strong>.</p></article>
+
+<article><h2>4. Telegram Bots (Optional)</h2>
+<p>Leave <strong>Telegram</strong> unchecked on your topics if you only want email digests. Otherwise:</p>
+<p>1. Message <strong>@BotFather</strong> in Telegram and send <code>/newbot</code>.<br>
+2. Copy the bot token it gives you into <strong>Delivery → News bot</strong> and click <strong>Get link code</strong>.<br>
+3. Send that code to your new bot in a private chat, then click <strong>Check link</strong> and <strong>Send test</strong>.</p>
+<p><strong>Editor bot (optional):</strong> Create a second bot the same way and link it under <strong>Editor bot</strong>. You can then text it plain-English changes (like <em>"move morning digest to 8:30"</em>) or use these commands:</p>
+<p><code>/topics</code> · <code>/pause &lt;name&gt;</code> · <code>/resume &lt;name&gt;</code> · <code>/times 08:30 20:00</code> · <code>/ai</code> · <code>/status</code> · <code>/secret</code></p></article>
+
+<article><h2>5. Test &amp; Status</h2>
+<p>Open <strong>Status</strong> to check recent runs, see any delivery errors, trigger <strong>Send a digest now</strong>, or change your login password.</p></article>
 {% elif page=='status' %}
 <h1>Status</h1><article>{{ button('send','Send a digest now','') }}
 <p>Manual delivery counts toward your next digest.</p>
