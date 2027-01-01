@@ -56,10 +56,10 @@ def test_invite_register_and_isolation(tmp_path):
     apply_change(alice_store, Change("add_topic", None, {"name": "Alice Topic", "note": "Cats"}))
     assert store.load().topics == []
 
-    # Alice cannot access /admin or ChatGPT connect
+    # Alice cannot access /admin or admin ChatGPT session without a shared AI code
     assert alice.get("/admin").status_code == 403
     ai_page = alice.get("/ai").text
-    assert "only available to the admin" in ai_page
+    assert "shared AI access code" in ai_page
     assert "Continue with ChatGPT" not in ai_page
 
     # Admin can delete Alice, invalidating her session and login
@@ -94,3 +94,75 @@ def test_invite_without_shared_email_and_revoke(tmp_path):
     assert dave_store.load().ai.base_url == "https://openrouter.ai/api/v1"
     assert dave_store.load().ai.model == "openai/gpt-4o-mini"
     assert dave_store.get_secret("ai_key") == "sk-shared-test"
+
+
+def test_shared_ai_code_and_toggle(tmp_path):
+    store = Store(tmp_path)
+    store.set_secret("page_password", "admin-pass")
+    accounts = Accounts(store)
+    inv = accounts.create_invite("Eve")
+    accounts.register(inv, "eve", "eve-pass")
+    assert accounts.has_shared_ai("eve") is False
+
+    ai_code = accounts.create_ai_code("Eve")
+    accounts.redeem_ai_code("eve", ai_code)
+    assert accounts.has_shared_ai("eve") is True
+    with pytest.raises(AccountError):
+        accounts.redeem_ai_code("eve", ai_code)
+
+    accounts.set_shared_ai("eve", False)
+    assert accounts.has_shared_ai("eve") is False
+
+
+def test_shared_topics_and_email_verification(tmp_path, monkeypatch):
+    store, app = _setup_admin(tmp_path)
+    sent_codes = []
+    app.state.send_verification_email = lambda s, to, code: sent_codes.append((to, code))
+
+    guest = TestClient(app)
+    token = _csrf(guest, "/register")
+    r = guest.post("/register", data=dict(csrf=token, mode="send_code", email="newbie@example.com", password="pw!@#"))
+    assert r.status_code == 200
+    assert len(sent_codes) == 1 and sent_codes[0][0] == "newbie@example.com"
+    code = sent_codes[0][1]
+
+    r = guest.post("/register", data=dict(csrf=token, mode="verify", email="newbie@example.com", code="000000"))
+    assert r.status_code == 400
+    r = guest.post("/register", data=dict(csrf=token, mode="verify", email="newbie@example.com", code=code))
+    assert r.url.path == "/topics"
+
+    newbie_store = app.state.accounts.store_for("newbie@example.com")
+    assert newbie_store.load().email.to == "newbie@example.com"
+
+    # Admin shares a topic; newbie imports it
+    apply_change(store, Change("add_topic", None, {"name": "Tech", "note": "Chips", "subtopics": ["NVIDIA"]}))
+    admin = TestClient(app)
+    at = _csrf(admin, "/login")
+    admin.post("/login", data=dict(csrf=at, username="admin", password="admin-pass"))
+    at2 = _csrf(admin, "/topics")
+    admin.post("/topics", data=dict(csrf=at2, action="share_topic", target="Tech"))
+
+    shared = app.state.accounts.list_shared_topics()
+    assert len(shared) == 1 and shared[0]["name"] == "Tech"
+    nt = _csrf(guest, "/topics")
+    guest.post("/topics", data=dict(csrf=nt, action="import_topic", shared_id=shared[0]["id"]))
+    assert [t.name for t in newbie_store.load().topics] == ["Tech"]
+    assert newbie_store.load().topics[0].telegram is False
+
+
+def test_test_email_daily_limit_for_non_admin(tmp_path, monkeypatch):
+    import digest.web as web_mod
+    sent = []
+    monkeypatch.setattr(web_mod, "send_email", lambda *args, **kwargs: sent.append(1))
+    store, app = _setup_admin(tmp_path)
+    inv = app.state.accounts.create_invite("Frank")
+    app.state.accounts.register(inv, "frank", "frank-pass")
+
+    frank = TestClient(app)
+    ft = _csrf(frank, "/login")
+    frank.post("/login", data=dict(csrf=ft, username="frank", password="frank-pass"))
+    dt = _csrf(frank, "/delivery")
+    assert "Test email sent." in frank.post("/delivery", data=dict(csrf=dt, action="test_email")).text
+    assert "Test email sent." in frank.post("/delivery", data=dict(csrf=dt, action="test_email")).text
+    assert "Daily test email limit (2) reached" in frank.post("/delivery", data=dict(csrf=dt, action="test_email")).text
+    assert len(sent) == 2

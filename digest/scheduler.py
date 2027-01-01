@@ -83,7 +83,7 @@ def _notice(store, slot, state, now):
         _finish(store, slot, state, now)
 
 
-def run(store, slot, now, record=True, sender_store=None):
+def run(store, slot, now, record=True, sender_store=None, shared_chatgpt_store=None):
     with _lock:
         state = store.runs().get(slot.key, dict(started=now.timestamp(), day=str(slot.day),
                                                 name=slot.name, record=record))
@@ -98,7 +98,8 @@ def run(store, slot, now, record=True, sender_store=None):
                 return _finish(store, slot, state, now)
             store.save_run(slot.key, state)
             try:
-                digest = build(store, connect(store), slot.name, now)
+                digest = build(store, connect(store, shared_chatgpt_store=shared_chatgpt_store),
+                               slot.name, now)
             except AIError as exc:
                 return _retry(store, slot, state, now, exc.kind, exc.retry_at)
             digest.day = slot.day
@@ -139,18 +140,20 @@ def run(store, slot, now, record=True, sender_store=None):
         _finish(store, slot, state, now)
 
 
-def send_now(store, record=True, sender_store=None):
+def send_now(store, record=True, sender_store=None, shared_chatgpt_store=None):
     now = datetime.now(UTC)
     slot = max((pair for pair in _schedule(store.load(), now) if pair[1] <= now),
                key=lambda pair: pair[1])[0]
     day = now.astimezone(ZoneInfo(store.load().timezone)).date()
-    run(store, Slot(slot.name, day, uuid4().hex), now, record=record, sender_store=sender_store)
+    run(store, Slot(slot.name, day, uuid4().hex), now, record=record,
+        sender_store=sender_store, shared_chatgpt_store=shared_chatgpt_store)
 
 
 class Scheduler:
-    def __init__(self, store, stores=None):
+    def __init__(self, store, stores=None, shared_ai=None):
         self.store = store
         self.stores = stores
+        self.shared_ai = shared_ai
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -161,7 +164,7 @@ class Scheduler:
         self.stop_event.set()
         self.thread.join()
 
-    def tick(self, now, store=None):
+    def tick(self, now, store=None, shared_chatgpt_store=None):
         target = store or self.store
         settings = target.load()
         runs = target.runs()
@@ -176,17 +179,19 @@ class Scheduler:
         for key, state in runs.items():
             if "finished" not in state and state.get("retry", 0) <= now.timestamp():
                 run(target, Slot(state["name"], date.fromisoformat(state["day"]), key), now,
-                    sender_store=self.store)
+                    sender_store=self.store, shared_chatgpt_store=shared_chatgpt_store)
         slot = due(settings, runs, now)
         if slot:
-            run(target, slot, now, sender_store=self.store)
+            run(target, slot, now, sender_store=self.store,
+                shared_chatgpt_store=shared_chatgpt_store)
 
     def _loop(self):
         while not self.stop_event.is_set():
             targets = self.stores() if self.stores else [self.store]
             for target in targets:
                 try:
-                    self.tick(datetime.now(UTC), target)
+                    shared = self.store if (self.shared_ai and self.shared_ai(target)) else None
+                    self.tick(datetime.now(UTC), target, shared_chatgpt_store=shared)
                 except Exception as exc:
                     logging.error("Scheduler failed (%s)", type(exc).__name__)
             self.stop_event.wait(30)

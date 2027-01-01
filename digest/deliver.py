@@ -13,6 +13,25 @@ class DeliveryError(Exception):
         self.start_at = start_at
 
 
+def send_verification_email(sender_store, to_email: str, code: str):
+    config = sender_store.load().email
+    password = sender_store.get_secret("email_password") or ""
+    if not config.username or not password:
+        raise DeliveryError("Email")
+    msg = EmailMessage()
+    msg["Subject"] = "Your Daily Digest verification code"
+    msg["From"] = config.username
+    msg["To"] = to_email
+    msg.set_content(f"Your Daily Digest verification code is: {code}\n\nThis code expires in 15 minutes.")
+    try:
+        with smtplib.SMTP(config.host, config.port, timeout=30) as server:
+            server.starttls(context=ssl.create_default_context())
+            server.login(config.username, password)
+            server.send_message(msg)
+    except (OSError, ValueError, RuntimeError):
+        raise DeliveryError("Email") from None
+
+
 def send_email(store, d, sender_store=None):
     if not any(s.topic.email for s in d.sections):
         return

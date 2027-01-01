@@ -1,8 +1,9 @@
+import json
 import re
 import secrets
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from queue import Queue, Empty
 from time import monotonic as clock
@@ -15,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from .accounts import AccountError, Accounts
 from .ai import AIError, connect
 from .chatgpt import ChatGPT
-from .deliver import Bot, DeliveryError, TelegramError, send_email
+from .deliver import Bot, DeliveryError, TelegramError, send_email, send_verification_email
 from .editor import Editor
 from .pipeline import Digest, Section
 from .scheduler import Scheduler, send_now
@@ -155,6 +156,52 @@ def _action(app, form, username, store, links):
             raise ValueError()
         ok = app.state.accounts.revoke_invite(form["code"])
         return "Invite revoked." if ok else "Invite already used or not found."
+    if action == "create_ai_code":
+        if username != "admin":
+            raise ValueError()
+        code = app.state.accounts.create_ai_code(form.get("note", ""))
+        return f"Shared AI code created: {code}"
+    if action == "revoke_ai_code":
+        if username != "admin":
+            raise ValueError()
+        ok = app.state.accounts.revoke_ai_code(form["code"])
+        return "AI code revoked." if ok else "AI code already used or not found."
+    if action == "toggle_shared_ai":
+        if username != "admin":
+            raise ValueError()
+        target_user = form["username"]
+        enabled = form.get("enabled") == "1"
+        ok = app.state.accounts.set_shared_ai(target_user, enabled)
+        return f"Shared ChatGPT {'enabled' if enabled else 'disabled'} for {target_user}." if ok else "User not found."
+    if action == "redeem_ai_code":
+        app.state.accounts.redeem_ai_code(username, form.get("code", ""))
+        return "Shared ChatGPT access enabled."
+    if action == "use_shared_ai":
+        if not app.state.accounts.has_shared_ai(username):
+            raise ValueError()
+        apply_change(store, Change("set_ai", None, {"kind": "chatgpt", "model": form.get("model", "")}))
+        return "Switched to shared ChatGPT."
+    if action == "share_topic":
+        topic_name = form["target"].strip().casefold()
+        topic = next((t for t in store.load().topics if t.name.casefold() == topic_name), None)
+        if not topic:
+            raise ValueError()
+        app.state.accounts.share_topic(username, topic)
+        return f"Shared topic: {topic.name}."
+    if action == "import_topic":
+        shared = app.state.accounts.get_shared_topic(int(form["shared_id"]))
+        if not shared:
+            raise ValueError()
+        apply_change(store, Change("add_topic", None, {
+            "name": shared["name"],
+            "note": shared["note"],
+            "subtopics": shared["subtopics"],
+            "telegram": False,
+        }))
+        return f"Imported topic: {shared['name']}."
+    if action == "delete_shared_topic":
+        ok = app.state.accounts.delete_shared_topic(int(form["shared_id"]), username)
+        return "Removed shared topic." if ok else "Shared topic not found."
     if action == "delete_user":
         if username != "admin":
             raise ValueError()
@@ -176,17 +223,30 @@ def _action(app, form, username, store, links):
         ChatGPT(store).disconnect()
         return "Disconnected."
     if action == "test_ai":
-        if connect(store).complete("Respond exactly with OK.", "Test").strip() != "OK":
+        shared = app.state.store if app.state.accounts.has_shared_ai(username) else None
+        if connect(store, shared_chatgpt_store=shared).complete("Respond exactly with OK.", "Test").strip() != "OK":
             raise AIError("invalid")
         return "AI replied OK."
     if action == "test_email":
+        if username != "admin":
+            today = datetime.now(UTC).date().isoformat()
+            usage = json.loads(store.get_secret("test_email_usage") or "{}")
+            count = usage.get("count", 0) if usage.get("day") == today else 0
+            if count >= 2:
+                return "Daily test email limit (2) reached. Try again tomorrow."
         sample = Section(Topic(id=0, name="Delivery test"), [])
         send_email(store, Digest("morning", datetime.now().date(), [sample], []),
                    sender_store=app.state.store)
+        if username != "admin":
+            today = datetime.now(UTC).date().isoformat()
+            usage = json.loads(store.get_secret("test_email_usage") or "{}")
+            count = (usage.get("count", 0) if usage.get("day") == today else 0) + 1
+            store.set_secret("test_email_usage", json.dumps({"day": today, "count": count}))
         return "Test email sent."
     if action == "send":
         record = "record" in form
-        threading.Thread(target=send_now, args=(store, record, app.state.store), daemon=True).start()
+        shared = app.state.store if app.state.accounts.has_shared_ai(username) else None
+        threading.Thread(target=send_now, args=(store, record, app.state.store, shared), daemon=True).start()
         return "Digest requested. Refresh to see progress."
     if action in ("issue", "check", "test_bot"):
         bot = form["bot"]
@@ -250,7 +310,10 @@ def create_app(store):
 
     @asynccontextmanager
     async def lifespan(app):
-        scheduler = Scheduler(store, stores=lambda: [s for _, s in accounts.all_stores()])
+        def _has_shared(target):
+            return any(accounts.has_shared_ai(u) and s is target for u, s in accounts.all_stores())
+        scheduler = Scheduler(store, stores=lambda: [s for _, s in accounts.all_stores()],
+                              shared_ai=_has_shared)
         editor = Editor(store, stores=lambda: accounts.all_stores())
         scheduler.start()
         editor.start()
@@ -264,6 +327,8 @@ def create_app(store):
     app.state.sessions = {}
     app.state.links = Links(store)
     app.state.links_by_user = {"admin": app.state.links}
+    app.state.send_verification_email = send_verification_email
+    app.state.email_code_log = []
     app.state.setup = None if store.get_secret("page_password") else secrets.token_urlsafe(12)
     if app.state.setup:
         print("Daily Digest setup code:", app.state.setup, flush=True)
@@ -317,16 +382,20 @@ def create_app(store):
         nav_pages = ADMIN_PAGES if is_admin else PAGES
         user_store = accounts.store_for(owner) if owner else store
 
-        def render(message="", status=200):
+        def render(message="", status=200, pending_email=""):
+            has_shared_ai = bool(owner and accounts.has_shared_ai(owner))
             data = dict(page=page, pages=nav_pages, csrf=csrf, setup=bool(app.state.setup),
                         message=message, models={}, username=owner or "", is_admin=is_admin,
-                        timezones=COMMON_TIMEZONES, sender_email=store.load().email.username)
+                        timezones=COMMON_TIMEZONES, sender_email=store.load().email.username,
+                        has_shared_ai=has_shared_ai, pending_email=pending_email)
             if owner and page in ADMIN_PAGES:
                 flags = {k: bool(user_store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}
                 runs = sorted(user_store.runs().values(), key=lambda r: r["started"], reverse=True)
                 settings = user_store.load()
                 data.update(s=settings, flags=flags, runs=runs)
+                if page == "topics":
+                    data["shared_topics"] = accounts.list_shared_topics()
                 if page == "ai":
                     providers = {}
                     if is_admin and flags["chatgpt_session"]:
@@ -347,8 +416,9 @@ def create_app(store):
                             username=row["username"],
                             topics=len(u_store.load().topics),
                             last_run=u_runs[0] if u_runs else None,
+                            shared_ai=bool(row.get("shared_ai")),
                         ))
-                    data.update(invites=accounts.list_invites(), users=users)
+                    data.update(invites=accounts.list_invites(), ai_codes=accounts.list_ai_codes(), users=users)
             response = templates.TemplateResponse(request=request, name="page.html", context=data,
                                                   status_code=status)
             response.set_cookie("digest", sid, httponly=True, samesite="lax")
@@ -361,12 +431,37 @@ def create_app(store):
                 failures[:] = [stamp for stamp in failures if stamp > clock() - 60]
                 if len(failures) >= 5:
                     return render("Please wait a minute before trying again.", 429)
-                try:
-                    new_user = accounts.register(form.get("code", ""), form.get("username", ""),
-                                                 form.get("password", ""))
-                except AccountError as exc:
-                    failures.append(clock())
-                    return render(str(exc), 400)
+                mode = form.get("mode", "invite")
+                if mode == "send_code":
+                    email = (form.get("email") or "").strip().lower()
+                    now_ts = clock()
+                    app.state.email_code_log[:] = [(t, e) for t, e in app.state.email_code_log if t > now_ts - 3600]
+                    if len(app.state.email_code_log) >= 10 or sum(1 for _, e in app.state.email_code_log if e == email) >= 3:
+                        return render("Too many verification emails sent. Please try again later.", 429)
+                    try:
+                        vcode = accounts.start_email_signup(email, form.get("password", ""))
+                        app.state.send_verification_email(store, email, vcode)
+                    except AccountError as exc:
+                        failures.append(clock())
+                        return render(str(exc), 400)
+                    except DeliveryError:
+                        return render("Could not send verification email. Contact the admin.", 400)
+                    app.state.email_code_log.append((now_ts, email))
+                    return render(f"We sent a 6-digit verification code to {email}.", pending_email=email)
+                if mode == "verify":
+                    email = (form.get("email") or "").strip().lower()
+                    try:
+                        new_user = accounts.verify_email_signup(email, form.get("code", ""))
+                    except AccountError as exc:
+                        failures.append(clock())
+                        return render(str(exc), 400, pending_email=email)
+                else:
+                    try:
+                        new_user = accounts.register(form.get("code", ""), form.get("username", ""),
+                                                     form.get("password", ""))
+                    except AccountError as exc:
+                        failures.append(clock())
+                        return render(str(exc), 400)
                 failures.clear()
                 sessions.pop(sid, None)
                 sid = secrets.token_urlsafe()

@@ -104,13 +104,13 @@ class FallbackAI:
             raise
 
 
-def connect(store: Store) -> AI:
+def connect(store: Store, shared_chatgpt_store: Store | None = None) -> AI:
     from .chatgpt import ChatGPT
 
     config = store.load().ai
     if config.kind == "compatible":
         return Compatible(config, store.get_secret("ai_key"))
-    primary = ChatGPT(store)
+    primary = ChatGPT(shared_chatgpt_store if shared_chatgpt_store is not None else store)
     fallback_model = config.compatible_model or ""
     if config.fallback and config.base_url and fallback_model:
         secondary = Compatible(

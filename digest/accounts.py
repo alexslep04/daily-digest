@@ -1,4 +1,6 @@
+import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -7,10 +9,11 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from .settings import Change, apply_change
+from .settings import Change, Topic, apply_change
 from .store import Store, _hash
 
 _USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _RESERVED = {"admin", "root", "system", "login", "logout", "register", "topics",
              "schedule", "ai", "delivery", "status", "setup"}
 
@@ -32,8 +35,12 @@ class Accounts:
                 username TEXT PRIMARY KEY,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL,
-                created_at REAL NOT NULL
+                created_at REAL NOT NULL,
+                shared_ai INTEGER NOT NULL DEFAULT 0
             )""")
+            user_cols = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+            if "shared_ai" not in user_cols:
+                db.execute("ALTER TABLE users ADD COLUMN shared_ai INTEGER NOT NULL DEFAULT 0")
             db.execute("""CREATE TABLE IF NOT EXISTS invites (
                 code TEXT PRIMARY KEY,
                 note TEXT NOT NULL,
@@ -46,6 +53,34 @@ class Accounts:
             cols = {row[1] for row in db.execute("PRAGMA table_info(invites)")}
             if "share_ai" not in cols:
                 db.execute("ALTER TABLE invites ADD COLUMN share_ai INTEGER NOT NULL DEFAULT 0")
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_codes (
+                code TEXT PRIMARY KEY,
+                note TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                used_by TEXT,
+                used_at REAL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS shared_topics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                author TEXT NOT NULL,
+                name TEXT NOT NULL,
+                note TEXT NOT NULL,
+                subtopics TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS pending_signups (
+                email TEXT PRIMARY KEY,
+                password_hash TEXT NOT NULL,
+                code TEXT NOT NULL,
+                expires_at REAL NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                sent_at REAL NOT NULL
+            )""")
+
+    def _folder_name(self, username: str) -> str:
+        if "@" in username:
+            return "u-" + hashlib.sha256(username.encode()).hexdigest()[:16]
+        return username
 
     def store_for(self, username: str) -> Store:
         if username == "admin":
@@ -54,7 +89,7 @@ class Accounts:
         if user not in self._stores:
             if not self.get_user(user):
                 raise AccountError("User not found.")
-            self._stores[user] = Store(self.users_dir / user)
+            self._stores[user] = Store(self.users_dir / self._folder_name(user))
         return self._stores[user]
 
     def all_stores(self) -> list[tuple[str, Store]]:
@@ -73,8 +108,133 @@ class Accounts:
     def list_users(self) -> list[dict]:
         with closing(sqlite3.connect(self.db_path)) as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT username, role, created_at FROM users ORDER BY created_at ASC").fetchall()
+            rows = db.execute("SELECT username, role, created_at, shared_ai FROM users ORDER BY created_at ASC").fetchall()
         return [dict(row) for row in rows]
+
+    def has_shared_ai(self, username: str) -> bool:
+        if username == "admin":
+            return True
+        row = self.get_user(username)
+        return bool(row and row.get("shared_ai"))
+
+    def set_shared_ai(self, username: str, enabled: bool) -> bool:
+        user = username.strip().lower()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            cur = db.execute("UPDATE users SET shared_ai=? WHERE username=?", (int(bool(enabled)), user))
+            return bool(cur.rowcount)
+
+    def create_ai_code(self, note: str = "") -> str:
+        code = "ai-" + secrets.token_urlsafe(8)
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("INSERT INTO ai_codes (code, note, created_at) VALUES (?, ?, ?)",
+                       (code, note.strip(), time.time()))
+        return code
+
+    def list_ai_codes(self) -> list[dict]:
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT * FROM ai_codes ORDER BY created_at DESC").fetchall()
+        return [dict(row) for row in rows]
+
+    def revoke_ai_code(self, code: str) -> bool:
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            cur = db.execute("DELETE FROM ai_codes WHERE code=? AND used_by IS NULL", (code.strip(),))
+            return bool(cur.rowcount)
+
+    def redeem_ai_code(self, username: str, code: str) -> bool:
+        user = username.strip().lower()
+        code = (code or "").strip()
+        if not code:
+            raise AccountError("Enter a shared AI access code.")
+        now = time.time()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT code, used_by FROM ai_codes WHERE code=?", (code,)).fetchone()
+            if not row or row[1] is not None:
+                raise AccountError("Invalid or already-used AI access code.")
+            cur = db.execute("UPDATE users SET shared_ai=1 WHERE username=?", (user,))
+            if not cur.rowcount:
+                raise AccountError("User not found.")
+            db.execute("UPDATE ai_codes SET used_by=?, used_at=? WHERE code=?", (user, now, code))
+        return True
+
+    def share_topic(self, author: str, topic: Topic) -> int:
+        subs = [s.name for s in topic.subtopics]
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            cur = db.execute(
+                "INSERT INTO shared_topics (author, name, note, subtopics, created_at) VALUES (?, ?, ?, ?, ?)",
+                (author, topic.name, topic.note, json.dumps(subs), time.time()),
+            )
+            return cur.lastrowid
+
+    def list_shared_topics(self) -> list[dict]:
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT * FROM shared_topics ORDER BY created_at DESC").fetchall()
+        return [dict(row, subtopics=json.loads(row["subtopics"])) for row in rows]
+
+    def get_shared_topic(self, topic_id: int) -> dict | None:
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute("SELECT * FROM shared_topics WHERE id=?", (topic_id,)).fetchone()
+        return dict(row, subtopics=json.loads(row["subtopics"])) if row else None
+
+    def delete_shared_topic(self, topic_id: int, requester: str) -> bool:
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            if requester == "admin":
+                cur = db.execute("DELETE FROM shared_topics WHERE id=?", (topic_id,))
+            else:
+                cur = db.execute("DELETE FROM shared_topics WHERE id=? AND author=?", (topic_id, requester))
+            return bool(cur.rowcount)
+
+    def start_email_signup(self, email: str, password: str) -> str:
+        addr = (email or "").strip().lower()
+        if not _EMAIL_RE.fullmatch(addr):
+            raise AccountError("Enter a valid email address.")
+        if not password or not password.strip():
+            raise AccountError("Password cannot be empty.")
+        if self.get_user(addr):
+            raise AccountError("An account with that email already exists.")
+        salt = os.urandom(16)
+        pw_hash = salt.hex() + "." + _hash(password, salt)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        now = time.time()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO pending_signups (email, password_hash, code, expires_at, attempts, sent_at) VALUES (?, ?, ?, ?, 0, ?)",
+                (addr, pw_hash, code, now + 900, now),
+            )
+        return code
+
+    def verify_email_signup(self, email: str, code: str) -> str:
+        addr = (email or "").strip().lower()
+        code = (code or "").strip()
+        now = time.time()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT password_hash, code, expires_at, attempts FROM pending_signups WHERE email=?",
+                (addr,),
+            ).fetchone()
+            if not row or now > row[2]:
+                raise AccountError("Verification code expired. Please sign up again.")
+            if row[3] >= 5:
+                db.execute("DELETE FROM pending_signups WHERE email=?", (addr,))
+                raise AccountError("Too many attempts. Please sign up again.")
+            if not hmac.compare_digest(row[1], code):
+                db.execute("UPDATE pending_signups SET attempts=attempts+1 WHERE email=?", (addr,))
+                raise AccountError("Incorrect verification code.")
+            if db.execute("SELECT 1 FROM users WHERE username=?", (addr,)).fetchone():
+                db.execute("DELETE FROM pending_signups WHERE email=?", (addr,))
+                raise AccountError("An account with that email already exists.")
+            db.execute(
+                "INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, 'user', ?)",
+                (addr, row[0], now),
+            )
+            db.execute("DELETE FROM pending_signups WHERE email=?", (addr,))
+        user_store = self.store_for(addr)
+        apply_change(user_store, Change("set_email", None, {"to": addr}))
+        return addr
 
     def verify(self, username: str, password: str) -> bool:
         user = (username or "admin").strip().lower()

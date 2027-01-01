@@ -51,7 +51,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <button type="button" class="alt add-row" data-name="subtopics" data-placeholder="Add specific area to follow" data-label="Remove subtopic" style="margin-top:8px">Add subtopic</button></div>
 <small>Each subtopic gets its own search alongside general coverage.</small>
 <div class="actions">{% for key in ['morning','night','email','telegram','paused'] %}
-<label><input type="checkbox" name="{{ key }}" {% if (t and t[key]) or (not t and key!='paused') %}checked{% endif %}>{{ key|title }}</label>
+<label><input type="checkbox" name="{{ key }}" {% if (t and t[key]) or (not t and key not in ['paused','telegram']) %}checked{% endif %}>{{ key|title }}</label>
 {% endfor %}</div>
 <button>{{ 'Save topic' if t else 'Add topic' }}</button>
 </form>
@@ -69,7 +69,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <form method="post">{{ fields() }}
 {% if setup %}<p>Use the one-time code printed in the terminal where you started the app.</p>
 <label>Setup code<input required name="code" autocomplete="one-time-code"></label>
-{% else %}<label>Username<input name="username" autocomplete="username"></label>{% endif %}
+{% else %}<label>Email or username<input name="username" autocomplete="username"></label>{% endif %}
 <label>{{ 'Create owner password' if setup else 'Password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
 <button>{{ 'Create password' if setup else 'Sign in' }}</button>
 </form>
@@ -78,13 +78,28 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% elif page=='register' %}
 <article class="login">
 <h1>Create an account</h1>
-<p>Enter the one-time invite code you received from the admin.</p>
-<form method="post">{{ fields() }}
+{% if pending_email %}
+<p>Enter the 6-digit code sent to <!--email_off--><strong>{{ pending_email }}</strong><!--/email_off-->.</p>
+<form method="post">{{ fields() }}<input type="hidden" name="mode" value="verify"><input type="hidden" name="email" value="{{ pending_email }}">
+<label>Verification code<input required name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></label>
+<button>Verify and create account</button>
+</form>
+{% else %}
+<p>Sign up with your email—we’ll send a 6-digit verification code and automatically deliver digests to it.</p>
+<form method="post">{{ fields() }}<input type="hidden" name="mode" value="send_code">
+<label>Email<input type="email" required name="email" autocomplete="email"></label>
+<label>Password<input type="password" required name="password" placeholder="Any letters, numbers, or symbols" autocomplete="new-password"></label>
+<button>Send verification code</button>
+</form>
+<hr>
+<details style="margin:0;padding:12px 16px"><summary>Have an invite code instead?</summary>
+<form method="post">{{ fields() }}<input type="hidden" name="mode" value="invite">
 <label>Invite code<input required name="code" autocomplete="one-time-code"></label>
 <label>Username<input required name="username" placeholder="lowercase letters or numbers" autocomplete="username"></label>
 <label>Password<input type="password" required name="password" placeholder="Any letters, numbers, or symbols" autocomplete="new-password"></label>
 <button>Create account</button>
-</form>
+</form></details>
+{% endif %}
 <p style="margin-top:16px"><a style="color:#12655a;padding:0" href="/login">Back to sign in</a></p>
 </article>
 {% elif page=='topics' %}
@@ -100,9 +115,17 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% endfor %}
 {% for sub in t.subtopics if sub.sources %}<p>{{ sub.name }} · {{ sub.sources|map(attribute='name')|join(', ') }}</p>{% endfor %}
 <form method="post">{{ fields('add_source',t.name) }}<div class="row"><label>Outlet<input name="name" required></label><label>Feed URL<input type="url" required name="feed_url"></label></div><button class="alt">Add source</button></form>
-<hr><form method="post">{{ fields('delete_topic',t.name) }}<label><input type="checkbox" required>Remove this topic and its subtopics</label><button class="danger">Delete topic</button></form>
+<hr><div class="actions"><form method="post">{{ fields('share_topic',t.name) }}<button class="alt">Share topic</button></form>
+<form method="post">{{ fields('delete_topic',t.name) }}<label><input type="checkbox" required>Remove this topic and its subtopics</label><button class="danger">Delete topic</button></form></div>
 </details>{% endfor %}
 <article><h2>New topic</h2>{{ topic_form() }}</article>
+<article><h2>Shared topics</h2><p>Import a topic shared by someone else into your own account (you can edit it freely after importing).</p>
+{% for st in shared_topics %}<hr><strong>{{ st.name }}</strong> <small>· shared by {{ st.author }}</small>
+<p>{{ st.note }}</p>
+{% if st.subtopics %}<p><small>Subtopics: {{ st.subtopics|join(', ') }}</small></p>{% endif %}
+<div class="actions"><form method="post">{{ fields('import_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="alt">Import</button></form>
+{% if is_admin or st.author == username %}<form method="post">{{ fields('delete_shared_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="danger">Remove</button></form>{% endif %}</div>
+{% else %}<p>No shared topics yet. Click <strong>Share topic</strong> on any of your topics above.</p>{% endfor %}</article>
 {% elif page=='schedule' %}
 <h1>Schedule</h1><article><p>Changes apply to the next digest.</p>
 <form method="post">{{ fields('set_schedule') }}
@@ -137,7 +160,11 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% if flags.chatgpt_session %}<button name="action" value="set_ai">Save ChatGPT model</button>{% endif %}
 <button name="action" value="connect" class="alt" formnovalidate>Continue with ChatGPT</button>
 {% if flags.chatgpt_session %}<button name="action" value="disconnect" class="danger" formnovalidate>Disconnect</button>{% endif %}
-</div></form></article>{% else %}<article><h2>ChatGPT</h2><p>ChatGPT sign-in is only available to the admin. Configure an OpenAI-compatible API server below instead.</p></article>{% endif %}
+</div></form></article>{% else %}<article><h2>Shared ChatGPT</h2>
+{% if has_shared_ai %}<p>You have access to the admin’s shared ChatGPT connection.</p>
+<form method="post">{{ fields('use_shared_ai') }}<input type="hidden" name="model" value=""><button class="alt">Use shared ChatGPT</button></form>
+{% else %}<p>Configure an OpenAI-compatible API server below, or redeem a shared AI access code from the admin.</p>
+<form method="post">{{ fields('redeem_ai_code') }}<div class="row"><label>Shared AI access code<input required name="code" placeholder="ai-..."></label></div><button class="alt">Redeem code</button></form>{% endif %}</article>{% endif %}
 <article><h2>OpenAI-compatible server</h2><form method="post">{{ fields('set_ai') }}
 <label>Compatible API address<input type="url" name="base_url" value="{{ s.ai.base_url }}"></label>
 <label>API key<input type="password" name="ai_key" placeholder="{{ 'Saved' if flags.ai_key else 'Optional' }}" autocomplete="off"></label>
@@ -186,11 +213,20 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <p>{{ 'Used by ' + inv.used_by if inv.used_by else 'Unused' }}{% if inv.share_email %} · shares email sender{% endif %}{% if inv.share_ai %} · shares AI{% endif %}</p>
 {% if not inv.used_by %}<form method="post">{{ fields('revoke_invite') }}<input type="hidden" name="code" value="{{ inv.code }}"><button class="alt">Revoke</button></form>{% endif %}
 {% else %}<p>No invite codes yet.</p>{% endfor %}</article>
+<article><h2>Shared AI access codes</h2><p>One-time codes that let a user route digests through your ChatGPT login (revocable anytime from the Users list below).</p>
+<form method="post">{{ fields('create_ai_code') }}
+<label>Note <small>· Optional, e.g. who this is for</small><input name="note" placeholder="Friend's name"></label>
+<button>Generate AI code</button></form>
+{% for ac in ai_codes %}<hr><strong>{{ ac.code }}</strong>{% if ac.note %} · {{ ac.note }}{% endif %}
+<p>{{ 'Used by ' + ac.used_by if ac.used_by else 'Unused' }}</p>
+{% if not ac.used_by %}<form method="post">{{ fields('revoke_ai_code') }}<input type="hidden" name="code" value="{{ ac.code }}"><button class="alt">Revoke</button></form>{% endif %}
+{% else %}<p>No AI access codes yet.</p>{% endfor %}</article>
 <article><h2>Users</h2>
-{% for u in users %}<hr><strong>{{ u.username }}</strong> · {{ u.topics }} topic{{ '' if u.topics == 1 else 's' }}
+{% for u in users %}<hr><strong>{{ u.username }}</strong> · {{ u.topics }} topic{{ '' if u.topics == 1 else 's' }} · {{ 'Shared ChatGPT ON' if u.shared_ai else 'Own AI' }}
 <p>{% if u.last_run %}Last run: {{ u.last_run.day }} {{ u.last_run.name|title }} ({{ u.last_run.error or ('Done' if u.last_run.finished else 'Running') }}){% else %}No runs yet{% endif %}</p>
+<div class="actions"><form method="post">{{ fields('toggle_shared_ai') }}<input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="enabled" value="{{ '0' if u.shared_ai else '1' }}"><button class="alt">{{ 'Disable shared ChatGPT' if u.shared_ai else 'Enable shared ChatGPT' }}</button></form>
 <form method="post">{{ fields('delete_user') }}<input type="hidden" name="username" value="{{ u.username }}">
-<label><input type="checkbox" required>Remove {{ u.username }}'s login</label><button class="danger">Delete user</button></form>
+<label><input type="checkbox" required>Remove {{ u.username }}'s login</label><button class="danger">Delete user</button></form></div>
 {% else %}<p>No invited users yet.</p>{% endfor %}</article>
 {% elif page=='setup' %}
 <h1>Setup</h1>
