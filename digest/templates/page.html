@@ -107,7 +107,11 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <h1>Schedule</h1><article><p>Changes apply to the next digest.</p>
 <form method="post">{{ fields('set_schedule') }}
 <div class="row">{% for k in ['morning','night'] %}<label>{{ k|title }}<input type="time" name="{{ k }}" required value="{{ s[k].strftime('%H:%M') }}"></label>{% endfor %}</div>
-<label>Time zone<input name="timezone" value="{{ s.timezone }}" required></label>
+<label>Time zone<select name="timezone">
+{% set tz_values = timezones|map(attribute=0)|list %}
+{% if s.timezone not in tz_values %}<option value="{{ s.timezone }}" selected>{{ s.timezone }} · saved</option>{% endif %}
+{% for value, label in timezones %}<option value="{{ value }}"{% if value == s.timezone %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>
 <button>Save schedule</button></form></article>
 {% elif page=='ai' %}
 <h1>AI connection</h1>
@@ -143,25 +147,30 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <button>Save compatible model</button></form></article>
 {{ button('test_ai','Test active connection') }}
 {% elif page=='delivery' %}
-<h1>Delivery</h1><p>Save each bot token, then send the displayed code to that bot in Telegram.</p>
-{% for bot in ['news','editor'] %}
-<article><h2>{{ bot|title }} bot</h2><p>{{ 'Linked' if flags[bot+'_chat'] else 'Waiting for link' if flags[bot+'_token'] else 'Not connected' }}</p>
-<form method="post">{{ fields() }}<input type="hidden" name="bot" value="{{ bot }}">
-<label>Bot token<input autocomplete="off" type="password" name="token" placeholder="{{ 'Saved' if flags[bot+'_token'] else 'Enter token' }}"></label>
-<div class="actions"><button name="action" value="issue">Get link code</button>
-<button name="action" value="check" class="alt">Check link</button>
-<button name="action" value="test_bot" class="alt">Send test</button></div></form></article>
-{% endfor %}
+<h1>Delivery</h1><p>Configure where your digests are sent.</p>
 <article><h2>Email</h2><form method="post">{{ fields('set_email') }}
+{% if is_admin or not flags.email_password %}
 <div class="row"><label>SMTP host<input required name="host" value="{{ s.email.host }}"></label><label>Port<input type="number" name="port" value="{{ s.email.port }}" required></label></div>
 <label>Username<input name="username" value="{{ s.email.username }}"></label>
 <label>App password<input type="password" name="email_password" autocomplete="off" placeholder="{{ 'Saved' if flags.email_password else 'Enter app password' }}"></label>
+{% else %}
+<p>Sending from <strong>{{ s.email.username }}</strong></p>
+{% endif %}
 <div class="field-label">Recipients
 <div class="subtopics">{% for addr in s.email.to.split(',') if addr.strip() %}
 <div class="subtopic-row"><input type="email" name="to" value="{{ addr.strip() }}" placeholder="name@example.com"><button type="button" class="alt remove-row" aria-label="Remove recipient">×</button></div>
 {% endfor %}</div>
 <button type="button" class="alt add-row" data-name="to" data-type="email" data-placeholder="name@example.com" data-label="Remove recipient" style="margin-top:8px">Add recipient</button></div>
 <button>Save email</button></form><div class="actions">{{ button('test_email','Send test email') }}</div></article>
+<p><small>Telegram bots are optional. To link one, paste its token from @BotFather, send the displayed code to that bot in Telegram, then click Check link.</small></p>
+{% for bot in ['news','editor'] %}
+<article><h2>{{ 'Telegram News Bot' if bot == 'news' else 'Telegram Settings Editor Bot' }}</h2><p>{{ 'Linked' if flags[bot+'_chat'] else 'Waiting for link' if flags[bot+'_token'] else 'Not connected' }}</p>
+<form method="post">{{ fields() }}<input type="hidden" name="bot" value="{{ bot }}">
+<label>Bot token<input autocomplete="off" type="password" name="token" placeholder="{{ 'Saved' if flags[bot+'_token'] else 'Enter token' }}"></label>
+<div class="actions"><button name="action" value="issue">Get link code</button>
+<button name="action" value="check" class="alt">Check link</button>
+<button name="action" value="test_bot" class="alt">Send test</button></div></form></article>
+{% endfor %}
 {% elif page=='admin' %}
 <h1>Admin</h1>
 <article><h2>Create invite code</h2><p>Each code works once to create a new account with its own private topics, schedule, and delivery settings.</p>

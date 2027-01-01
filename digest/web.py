@@ -23,6 +23,27 @@ from .settings import Change, Topic, apply_change
 
 PAGES = ("topics", "schedule", "ai", "delivery", "status", "setup")
 ADMIN_PAGES = (*PAGES, "admin")
+COMMON_TIMEZONES = (
+    ("America/New_York", "Eastern Time (New York)"),
+    ("America/Chicago", "Central Time (Chicago)"),
+    ("America/Denver", "Mountain Time (Denver)"),
+    ("America/Los_Angeles", "Pacific Time (Los Angeles)"),
+    ("America/Anchorage", "Alaska Time (Anchorage)"),
+    ("Pacific/Honolulu", "Hawaii Time (Honolulu)"),
+    ("America/Toronto", "Eastern Time (Toronto)"),
+    ("America/Vancouver", "Pacific Time (Vancouver)"),
+    ("Europe/London", "London (GMT/BST)"),
+    ("Europe/Paris", "Central Europe (Paris)"),
+    ("Europe/Berlin", "Central Europe (Berlin)"),
+    ("Europe/Kyiv", "Eastern Europe (Kyiv)"),
+    ("Asia/Kolkata", "India (Kolkata)"),
+    ("Asia/Singapore", "Singapore"),
+    ("Asia/Tokyo", "Japan (Tokyo)"),
+    ("Asia/Seoul", "Korea (Seoul)"),
+    ("Australia/Sydney", "Australia (Sydney)"),
+    ("UTC", "UTC"),
+)
+
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
@@ -93,7 +114,10 @@ def _change(form):
               "block_source": ("feed_url",), "remove_source": ("feed_url",),
               "delete_topic": ()}
     if action == "set_email":
-        values = {k: form[k] for k in ("username", "host", "port")}
+        values = {}
+        for k in ("username", "host", "port"):
+            if k in form:
+                values[k] = form[k]
         values["to"] = ", ".join(v.strip() for v in form.getlist("to") if v.strip())
     elif action == "set_ai":
         values = dict(kind=form["kind"], model=form["model"])
@@ -210,7 +234,7 @@ def _action(app, form, username, store, links):
     if action == "set_email":
         if form.get("email_password"):
             store.set_secret("email_password", form["email_password"])
-        elif old.email.host != form["host"].strip():
+        elif "host" in form and old.email.host != form["host"].strip():
             store.set_secret("email_password", None)
     return "Saved."
 
@@ -289,7 +313,8 @@ def create_app(store):
 
         def render(message="", status=200):
             data = dict(page=page, pages=nav_pages, csrf=csrf, setup=bool(app.state.setup),
-                        message=message, models={}, username=owner or "", is_admin=is_admin)
+                        message=message, models={}, username=owner or "", is_admin=is_admin,
+                        timezones=COMMON_TIMEZONES)
             if owner and page in ADMIN_PAGES:
                 flags = {k: bool(user_store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}
