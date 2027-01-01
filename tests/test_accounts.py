@@ -166,3 +166,38 @@ def test_test_email_daily_limit_for_non_admin(tmp_path, monkeypatch):
     assert "Test email sent." in frank.post("/delivery", data=dict(csrf=dt, action="test_email")).text
     assert "Daily test email limit (2) reached" in frank.post("/delivery", data=dict(csrf=dt, action="test_email")).text
     assert len(sent) == 2
+
+
+def test_google_signin_creates_user_and_links_email(tmp_path):
+    store, app = _setup_admin(tmp_path)
+    store.set_secret("google_client_id", "cid-123")
+    store.set_secret("google_client_secret", "secret-456")
+
+    class FakeResp:
+        def __init__(self, data):
+            self._data = data
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return self._data
+
+    class FakeHttp:
+        def post(self, url, **kwargs):
+            return FakeResp({"access_token": "tok-abc"})
+        def get(self, url, **kwargs):
+            return FakeResp({"email": "guser@gmail.com", "email_verified": True})
+
+    app.state.google_http = FakeHttp()
+    client = TestClient(app)
+    assert "Continue with Google" in client.get("/login").text
+    assert "Sign up with Google" in client.get("/register").text
+
+    start = client.get("/auth/google", follow_redirects=False)
+    assert start.status_code == 303
+    assert "accounts.google.com/o/oauth2/v2/auth" in start.headers["location"]
+    state = start.headers["location"].split("state=", 1)[1].split("&", 1)[0]
+
+    done = client.get(f"/auth/google/callback?code=abc&state={state}", follow_redirects=False)
+    assert done.status_code == 303 and done.headers["location"] == "/topics"
+    g_store = app.state.accounts.store_for("guser@gmail.com")
+    assert g_store.load().email.to == "guser@gmail.com"

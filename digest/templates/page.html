@@ -72,7 +72,8 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <label>{{ 'Create owner password' if setup else 'Password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
 <button>{{ 'Create password' if setup else 'Sign in' }}</button>
 </form>
-{% if not setup %}<p style="margin-top:16px">Have an invite code? <a style="color:#12655a;padding:0" href="/register">Create an account</a></p>{% endif %}
+{% if not setup and google_enabled %}<p style="margin-top:12px"><a class="alt" style="display:block;text-align:center" href="/auth/google">Continue with Google</a></p>{% endif %}
+{% if not setup %}<p style="margin-top:16px">Need an account? <a style="color:#12655a;padding:0" href="/register">Create an account</a></p>{% endif %}
 </article>
 {% elif page=='register' %}
 <article class="login">
@@ -90,6 +91,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <label>Password<input type="password" required name="password" placeholder="Any letters, numbers, or symbols" autocomplete="new-password"></label>
 <button>Send verification code</button>
 </form>
+{% if google_enabled %}<p style="margin-top:12px"><a class="alt" style="display:block;text-align:center" href="/auth/google">Sign up with Google</a></p>{% endif %}
 {% endif %}
 <p style="margin-top:16px"><a style="color:#12655a;padding:0" href="/login">Back to sign in</a></p>
 </article>
@@ -202,6 +204,13 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <p>{{ 'Used by ' + ac.used_by if ac.used_by else 'Unused' }}</p>
 {% if not ac.used_by %}<form method="post">{{ fields('revoke_ai_code') }}<input type="hidden" name="code" value="{{ ac.code }}"><button class="alt">Revoke</button></form>{% endif %}
 {% else %}<p>No AI access codes yet.</p>{% endfor %}</details></article>
+<article><h2>Google Sign-In</h2>
+<p>Status: <strong>{{ 'Enabled' if google_enabled else 'Not configured' }}</strong>. Redirect URI: <code>https://digest.sleptsov.dev/auth/google/callback</code></p>
+<form method="post">{{ fields() }}
+<label>Client ID<input name="google_client_id" autocomplete="off" placeholder="{{ 'Saved' if google_enabled else 'Paste Google OAuth Client ID' }}"></label>
+<label>Client Secret<input type="password" name="google_client_secret" autocomplete="off" placeholder="{{ 'Saved' if google_enabled else 'Paste Google OAuth Client Secret' }}"></label>
+<div class="actions"><button name="action" value="set_google">Save Google Sign-In</button>{% if google_enabled %}<button name="action" value="clear_google" class="danger">Disable</button>{% endif %}</div>
+</form></article>
 <article><h2>Users</h2>
 {% for u in users %}<hr><strong>{{ u.username }}</strong> · {{ u.topics }} topic{{ '' if u.topics == 1 else 's' }} · {{ 'Shared ChatGPT ON' if u.shared_ai else 'Own AI' }}
 <p>{% if u.last_run %}Last run: {{ u.last_run.day }} {{ u.last_run.name|title }} ({{ u.last_run.error or ('Done' if u.last_run.finished else 'Running') }}){% else %}No runs yet{% endif %}</p>

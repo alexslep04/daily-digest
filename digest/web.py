@@ -7,7 +7,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from queue import Queue, Empty
 from time import monotonic as clock
+from urllib.parse import urlencode
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
@@ -143,6 +145,22 @@ def _action(app, form, username, store, links):
             raise ValueError()
         ok = app.state.accounts.revoke_invite(form["code"])
         return "Invite revoked." if ok else "Invite already used or not found."
+    if action == "set_google":
+        if username != "admin":
+            raise ValueError()
+        cid = form.get("google_client_id", "").strip()
+        secret = form.get("google_client_secret", "").strip()
+        if cid:
+            store.set_secret("google_client_id", cid)
+        if secret:
+            store.set_secret("google_client_secret", secret)
+        return "Google Sign-In settings saved."
+    if action == "clear_google":
+        if username != "admin":
+            raise ValueError()
+        store.set_secret("google_client_id", None)
+        store.set_secret("google_client_secret", None)
+        return "Google Sign-In disabled."
     if action == "create_ai_code":
         if username != "admin":
             raise ValueError()
@@ -316,6 +334,8 @@ def create_app(store):
     app.state.links_by_user = {"admin": app.state.links}
     app.state.send_verification_email = send_verification_email
     app.state.email_code_log = []
+    app.state.google_states = {}
+    app.state.google_http = httpx
     app.state.setup = None if store.get_secret("page_password") else secrets.token_urlsafe(12)
     if app.state.setup:
         print("Daily Digest setup code:", app.state.setup, flush=True)
@@ -328,6 +348,74 @@ def create_app(store):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://auth.openai.com"
+        return response
+
+    def _google_redirect_uri(request: Request) -> str:
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        return f"{proto}://{host}/auth/google/callback"
+
+    @app.get("/auth/google")
+    def google_start(request: Request):
+        cid = store.get_secret("google_client_id")
+        if not (cid and store.get_secret("google_client_secret")):
+            return RedirectResponse("/login", 303)
+        now_ts = clock()
+        for k, exp in list(app.state.google_states.items()):
+            if exp <= now_ts:
+                app.state.google_states.pop(k, None)
+        state = secrets.token_urlsafe(24)
+        app.state.google_states[state] = now_ts + 600
+        params = dict(
+            client_id=cid,
+            redirect_uri=_google_redirect_uri(request),
+            response_type="code",
+            scope="openid email profile",
+            state=state,
+            prompt="select_account",
+        )
+        response = RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params), 303)
+        response.set_cookie("google_state", state, httponly=True, samesite="lax", max_age=600)
+        return response
+
+    @app.get("/auth/google/callback")
+    def google_callback(request: Request, code: str = "", state: str = ""):
+        expected = request.cookies.get("google_state", "")
+        expires = app.state.google_states.pop(state, 0)
+        if not code or not state or not expected or state != expected or clock() >= expires:
+            return PlainTextResponse("Google sign-in expired or invalid. Please try again.", 400)
+        cid = store.get_secret("google_client_id")
+        secret = store.get_secret("google_client_secret")
+        if not (cid and secret):
+            return PlainTextResponse("Google sign-in is not configured.", 400)
+        try:
+            tok = app.state.google_http.post(
+                "https://oauth2.googleapis.com/token",
+                data=dict(code=code, client_id=cid, client_secret=secret,
+                          redirect_uri=_google_redirect_uri(request),
+                          grant_type="authorization_code"),
+                timeout=15,
+            )
+            tok.raise_for_status()
+            access = tok.json()["access_token"]
+            info = app.state.google_http.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={"Authorization": f"Bearer {access}"},
+                timeout=15,
+            )
+            info.raise_for_status()
+            payload = info.json()
+            if not payload.get("email_verified"):
+                return PlainTextResponse("Your Google email must be verified.", 400)
+            email = payload["email"]
+        except Exception:
+            return PlainTextResponse("Google sign-in failed. Please try again.", 400)
+        user = accounts.get_or_create_google_user(email)
+        sid = secrets.token_urlsafe()
+        app.state.sessions[sid] = (secrets.token_urlsafe(), clock() + 43200, user)
+        response = RedirectResponse("/topics", 303)
+        response.set_cookie("digest", sid, httponly=True, samesite="lax")
+        response.delete_cookie("google_state")
         return response
 
     @app.get("/")
@@ -371,10 +459,12 @@ def create_app(store):
 
         def render(message="", status=200, pending_email=""):
             has_shared_ai = bool(owner and accounts.has_shared_ai(owner))
+            google_enabled = bool(store.get_secret("google_client_id") and store.get_secret("google_client_secret"))
             data = dict(page=page, pages=nav_pages, csrf=csrf, setup=bool(app.state.setup),
                         message=message, models={}, username=owner or "", is_admin=is_admin,
                         timezones=COMMON_TIMEZONES, sender_email=store.load().email.username,
-                        has_shared_ai=has_shared_ai, pending_email=pending_email)
+                        has_shared_ai=has_shared_ai, pending_email=pending_email,
+                        google_enabled=google_enabled)
             if owner and page in ADMIN_PAGES:
                 flags = {k: bool(user_store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}

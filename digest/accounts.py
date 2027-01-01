@@ -236,6 +236,25 @@ class Accounts:
         apply_change(user_store, Change("set_email", None, {"to": addr}))
         return addr
 
+    def get_or_create_google_user(self, email: str) -> str:
+        addr = (email or "").strip().lower()
+        if not _EMAIL_RE.fullmatch(addr):
+            raise AccountError("Google did not return a valid email address.")
+        if self.get_user(addr):
+            return addr
+        salt = os.urandom(16)
+        pw_hash = salt.hex() + "." + _hash(secrets.token_urlsafe(32), salt)
+        now = time.time()
+        with closing(sqlite3.connect(self.db_path)) as db, db:
+            db.execute(
+                "INSERT OR IGNORE INTO users (username, password_hash, role, created_at) VALUES (?, ?, 'user', ?)",
+                (addr, pw_hash, now),
+            )
+        user_store = self.store_for(addr)
+        if not user_store.load().email.to:
+            apply_change(user_store, Change("set_email", None, {"to": addr}))
+        return addr
+
     def verify(self, username: str, password: str) -> bool:
         user = (username or "admin").strip().lower()
         if user == "admin":
