@@ -23,6 +23,8 @@ class Fake:
                 for key in dict.fromkeys(row["title"].split()[0] for row in self.last["items"].values())]})
         if "candidates" in self.last:
             return json.dumps({"verified": list(self.last["candidates"])})
+        if "candidate" in self.last:
+            return json.dumps({"status": getattr(self, "dedupe_status", "new")})
         return json.dumps(dict(headline=self.last["sources"][0]["title"], brief="Brief", detail="Detail"))
 
 
@@ -203,3 +205,31 @@ def test_subtopic_validation_and_search_cache(case):
     store.save(s)
     s = apply_change(store, Change("edit_topic", "First", {"subtopics": ["One", "Two"]}))
     assert s.topics[0].subtopics[0].phrases == ["Specific terms"]
+
+
+def test_dedupe_drops_reworded_duplicate_and_keeps_update(case):
+    first = run(case)
+    case[0].remember(first)
+    # Different URLs and wording, simulating another outlet covering the same story
+    case[2][:] = reports("DifferentWording", 3)
+    case[1].dedupe_status = "duplicate"
+    assert run(case).sections[0].events == []
+
+    case[1].dedupe_status = "update"
+    events = run(case).sections[0].events
+    assert len(events) == 1 and events[0].update is True
+
+
+def test_dedupe_fails_open_on_invalid_json(case, monkeypatch):
+    case[0].remember(run(case))
+    case[2][:] = reports("FreshStory", 3)
+    real = case[1].complete
+
+    def bad_dedupe(instructions, data):
+        if "candidate" in json.loads(data):
+            return "not valid json"
+        return real(instructions, data)
+
+    monkeypatch.setattr(case[1], "complete", bad_dedupe)
+    events = run(case).sections[0].events
+    assert len(events) == 1

@@ -102,9 +102,24 @@ class Store:
     def recent_events(self, topic_id, now=None):
         cutoff = (now or datetime.now(UTC)).timestamp() - 14 * 86400
         with closing(sqlite3.connect(self.db_path)) as db:
-            rows = db.execute("SELECT events FROM history WHERE topic=? AND stamp>=? ORDER BY stamp DESC",
+            rows = db.execute("SELECT stamp, events FROM history WHERE topic=? AND stamp>=? ORDER BY stamp DESC",
                               (topic_id, cutoff))
-            return [event for row in rows for event in json.loads(row[0])]
+            return [dict(event, reported_at=datetime.fromtimestamp(stamp, UTC).isoformat())
+                    for stamp, body in rows for event in json.loads(body)]
+
+    def all_recent_events(self, now=None, limit=30):
+        cutoff = (now or datetime.now(UTC)).timestamp() - 14 * 86400
+        with closing(sqlite3.connect(self.db_path)) as db:
+            rows = db.execute("SELECT stamp, events FROM history WHERE stamp>=? ORDER BY stamp DESC",
+                              (cutoff,))
+            result = []
+            for stamp, body in rows:
+                when = datetime.fromtimestamp(stamp, UTC).isoformat()
+                for event in json.loads(body):
+                    result.append(dict(event, reported_at=when))
+                    if len(result) >= limit:
+                        return result
+            return result
 
     def remember(self, digest):
         stamp = digest.created.timestamp()
