@@ -69,7 +69,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <form method="post">{{ fields() }}
 {% if setup %}<p>Use the one-time code printed in the terminal where you started the app.</p>
 <label>Setup code<input required name="code" autocomplete="one-time-code"></label>
-{% else %}<label>Username<input name="username" placeholder="admin" autocomplete="username"></label>{% endif %}
+{% else %}<label>Username<input name="username" autocomplete="username"></label>{% endif %}
 <label>{{ 'Create owner password' if setup else 'Password' }}<input type="password" required name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}"></label>
 <button>{{ 'Create password' if setup else 'Sign in' }}</button>
 </form>
@@ -82,7 +82,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <form method="post">{{ fields() }}
 <label>Invite code<input required name="code" autocomplete="one-time-code"></label>
 <label>Username<input required name="username" placeholder="lowercase letters or numbers" autocomplete="username"></label>
-<label>Password<input type="password" required name="password" autocomplete="new-password"></label>
+<label>Password<input type="password" required name="password" placeholder="Any letters, numbers, or symbols" autocomplete="new-password"></label>
 <button>Create account</button>
 </form>
 <p style="margin-top:16px"><a style="color:#12655a;padding:0" href="/login">Back to sign in</a></p>
@@ -154,7 +154,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <label>Username<input name="username" value="{{ s.email.username }}"></label>
 <label>App password<input type="password" name="email_password" autocomplete="off" placeholder="{{ 'Saved' if flags.email_password else 'Enter app password' }}"></label>
 {% else %}
-<p>Sending from <strong>{{ s.email.username }}</strong></p>
+<p>Sending from <!--email_off--><strong>{{ s.email.username }}</strong><!--/email_off--></p>
 {% endif %}
 <div class="field-label">Recipients
 <div class="subtopics">{% for addr in s.email.to.split(',') if addr.strip() %}
