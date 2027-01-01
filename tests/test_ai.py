@@ -48,14 +48,13 @@ def test_fallback_ai_only_falls_back_on_limit_or_outage():
     assert exc.value.kind == "invalid"
 
 
-def test_connect_uses_fallback_only_when_checked(tmp_path):
+def test_connect_uses_fallback_when_compatible_configured(tmp_path):
     store = Store(tmp_path)
+    apply_change(store, Change("set_ai", None, {"kind": "chatgpt", "model": "gpt-6.2-sol"}))
+    assert not isinstance(connect(store), FallbackAI)
+
     apply_change(store, Change("set_ai", None, {
         "kind": "chatgpt", "model": "gpt-6.2-sol",
         "base_url": "https://openrouter.ai/api/v1", "compatible_model": "openai/gpt-4o-mini",
-        "fallback": False,
     }))
-    assert not isinstance(connect(store), FallbackAI)
-
-    apply_change(store, Change("set_ai", None, {"fallback": True}))
     assert isinstance(connect(store), FallbackAI)

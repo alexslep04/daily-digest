@@ -25,23 +25,12 @@ from .settings import Change, Topic, apply_change
 PAGES = ("topics", "schedule", "ai", "delivery", "status", "setup")
 ADMIN_PAGES = (*PAGES, "admin")
 COMMON_TIMEZONES = (
-    ("America/New_York", "Eastern Time (New York)"),
-    ("America/Chicago", "Central Time (Chicago)"),
-    ("America/Denver", "Mountain Time (Denver)"),
-    ("America/Los_Angeles", "Pacific Time (Los Angeles)"),
-    ("America/Anchorage", "Alaska Time (Anchorage)"),
-    ("Pacific/Honolulu", "Hawaii Time (Honolulu)"),
-    ("America/Toronto", "Eastern Time (Toronto)"),
-    ("America/Vancouver", "Pacific Time (Vancouver)"),
+    ("America/New_York", "Eastern (EST/EDT)"),
+    ("America/Chicago", "Central (CST/CDT)"),
+    ("America/Denver", "Mountain (MST/MDT)"),
+    ("America/Los_Angeles", "Pacific (PST/PDT)"),
     ("Europe/London", "London (GMT/BST)"),
-    ("Europe/Paris", "Central Europe (Paris)"),
-    ("Europe/Berlin", "Central Europe (Berlin)"),
-    ("Europe/Kyiv", "Eastern Europe (Kyiv)"),
-    ("Asia/Kolkata", "India (Kolkata)"),
-    ("Asia/Singapore", "Singapore"),
-    ("Asia/Tokyo", "Japan (Tokyo)"),
-    ("Asia/Seoul", "Korea (Seoul)"),
-    ("Australia/Sydney", "Australia (Sydney)"),
+    ("Europe/Berlin", "Europe (CET/CEST)"),
     ("UTC", "UTC"),
 )
 
@@ -128,8 +117,6 @@ def _change(form):
             values["compatible_model"] = values["model"]
             if not values["base_url"] or not values["model"]:
                 raise ValueError()
-        else:
-            values["fallback"] = "fallback" in form
     elif action in ("add_topic", "edit_topic"):
         values = dict(name=form["name"], note=form["note"],
                       subtopics=[line.strip() for item in form.getlist("subtopics")

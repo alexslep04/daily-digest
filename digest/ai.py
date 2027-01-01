@@ -112,7 +112,7 @@ def connect(store: Store, shared_chatgpt_store: Store | None = None) -> AI:
         return Compatible(config, store.get_secret("ai_key"))
     primary = ChatGPT(shared_chatgpt_store if shared_chatgpt_store is not None else store)
     fallback_model = config.compatible_model or ""
-    if config.fallback and config.base_url and fallback_model:
+    if config.base_url and fallback_model:
         secondary = Compatible(
             AIConfig(kind="compatible", base_url=config.base_url, model=fallback_model),
             store.get_secret("ai_key"),

@@ -78,7 +78,7 @@ class AIConfig(Model):
     base_url: str = ""
     model: str = ""
     compatible_model: str = ""
-    fallback: bool = False
+    fallback: bool = True
 
     @field_validator("base_url")
     @classmethod
