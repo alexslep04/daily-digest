@@ -181,11 +181,12 @@ def _action(app, form, username, store, links):
         return "AI replied OK."
     if action == "test_email":
         sample = Section(Topic(id=0, name="Delivery test"), [])
-        send_email(store, Digest("morning", datetime.now().date(), [sample], []))
+        send_email(store, Digest("morning", datetime.now().date(), [sample], []),
+                   sender_store=app.state.store)
         return "Test email sent."
     if action == "send":
         record = "record" in form
-        threading.Thread(target=send_now, args=(store, record), daemon=True).start()
+        threading.Thread(target=send_now, args=(store, record, app.state.store), daemon=True).start()
         return "Digest requested. Refresh to see progress."
     if action in ("issue", "check", "test_bot"):
         bot = form["bot"]
@@ -223,6 +224,11 @@ def _action(app, form, username, store, links):
             if owner == username:
                 app.state.sessions.pop(key, None)
         return RedirectResponse("/login", 303)
+    if action == "set_email" and username != "admin":
+        apply_change(store, Change("set_email", None, {
+            "to": ", ".join(v.strip() for v in form.getlist("to") if v.strip()),
+        }), int(form["version"]))
+        return "Saved."
     change = _change(form)
     old = store.load()
     apply_change(store, change, int(form["version"]))
@@ -314,7 +320,7 @@ def create_app(store):
         def render(message="", status=200):
             data = dict(page=page, pages=nav_pages, csrf=csrf, setup=bool(app.state.setup),
                         message=message, models={}, username=owner or "", is_admin=is_admin,
-                        timezones=COMMON_TIMEZONES)
+                        timezones=COMMON_TIMEZONES, sender_email=store.load().email.username)
             if owner and page in ADMIN_PAGES:
                 flags = {k: bool(user_store.get_secret(k)) for k in ("chatgpt_session", "news_chat",
                          "editor_chat", "email_password", "ai_key", "news_token", "editor_token")}

@@ -13,14 +13,16 @@ class DeliveryError(Exception):
         self.start_at = start_at
 
 
-def send_email(store, d):
+def send_email(store, d, sender_store=None):
     if not any(s.topic.email for s in d.sections):
         return
-    config = store.load().email
+    to = store.load().email.to
+    sender = sender_store if (sender_store is not None and sender_store.load().email.username) else store
+    config = sender.load().email
     msg = EmailMessage()
     msg["Subject"] = title(d)
     msg["From"] = config.username
-    msg["To"] = config.to
+    msg["To"] = to
     md = markdown(d)
     msg.set_content(md)
     msg.add_alternative(email_html(d), subtype="html")
@@ -29,7 +31,7 @@ def send_email(store, d):
     try:
         with smtplib.SMTP(config.host, config.port, timeout=30) as server:
             server.starttls(context=ssl.create_default_context())
-            server.login(config.username, store.get_secret("email_password") or "")
+            server.login(config.username, sender.get_secret("email_password") or "")
             server.send_message(msg)
     except (OSError, ValueError, RuntimeError):
         raise DeliveryError("Email") from None

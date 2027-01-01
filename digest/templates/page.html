@@ -149,12 +149,12 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 {% elif page=='delivery' %}
 <h1>Delivery</h1><p>Configure where your digests are sent.</p>
 <article><h2>Email</h2><form method="post">{{ fields() }}
-{% if is_admin or not flags.email_password %}
+{% if is_admin %}
 <div class="row"><label>SMTP host<input required name="host" value="{{ s.email.host }}"></label><label>Port<input type="number" name="port" value="{{ s.email.port }}" required></label></div>
 <label>Username<input name="username" value="{{ s.email.username }}"></label>
 <label>App password<input type="password" name="email_password" autocomplete="off" placeholder="{{ 'Saved' if flags.email_password else 'Enter app password' }}"></label>
 {% else %}
-<p>Sending from <!--email_off--><strong>{{ s.email.username }}</strong><!--/email_off--></p>
+<p>Sending from <!--email_off--><strong>{{ sender_email or 'admin email (not configured yet)' }}</strong><!--/email_off--></p>
 {% endif %}
 <div class="field-label">Recipients
 <div class="subtopics">{% for addr in s.email.to.split(',') if addr.strip() %}
@@ -179,7 +179,6 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <article><h2>Create invite code</h2><p>Each code works once to create a new account with its own private topics, schedule, and delivery settings.</p>
 <form method="post">{{ fields('create_invite') }}
 <label>Note <small>· Optional, e.g. who this is for</small><input name="note" placeholder="Friend's name"></label>
-<label><input type="checkbox" name="share_email">Copy my email sender settings (SMTP host, username, app password) to this account</label>
 <label><input type="checkbox" name="share_ai">Copy my OpenAI-compatible AI settings (does not copy ChatGPT sign-in)</label>
 <button>Generate invite code</button></form></article>
 <article><h2>Invite codes</h2>
@@ -210,11 +209,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 <p>Save your model ID, then click <strong>Test active connection</strong>.{% if is_admin %} <small>(As admin, you can also use the ChatGPT section.)</small>{% endif %}</p></article>
 
 <article><h2>3. Email Delivery</h2>
-<p>On <strong>Delivery → Email</strong>, add your email address under <strong>Recipients</strong> (you can add multiple), click <strong>Save email</strong>, and click <strong>Send test email</strong>.</p>
-<p>If the admin shared their email sender, <strong>SMTP host</strong>, <strong>Username</strong>, and <strong>App password</strong> are already filled in (the password field stays blank and shows <em>Saved</em>). Otherwise, use your own Gmail:</p>
-<p>1. Turn on <strong>2-Step Verification</strong> in your Google Account.<br>
-2. Go to <code>myaccount.google.com/apppasswords</code>, create a password named <em>Daily Digest</em>, and copy the <strong>16-letter code</strong> (no spaces).<br>
-3. Enter your full Gmail address as <strong>Username</strong> and paste the 16-letter code as <strong>App password</strong>.</p></article>
+<p>On <strong>Delivery → Email</strong>, add your email address under <strong>Recipients</strong> (you can add multiple), click <strong>Save email</strong>, and click <strong>Send test email</strong>. Emails are automatically sent from <!--email_off--><strong>{{ sender_email or 'the configured sender' }}</strong><!--/email_off-->.</p></article>
 
 <article><h2>4. Telegram Bots (Optional)</h2>
 <p>Leave <strong>Telegram</strong> unchecked on your topics if you only want email digests. Otherwise:</p>

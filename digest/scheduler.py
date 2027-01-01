@@ -83,7 +83,7 @@ def _notice(store, slot, state, now):
         _finish(store, slot, state, now)
 
 
-def run(store, slot, now, record=True):
+def run(store, slot, now, record=True, sender_store=None):
     with _lock:
         state = store.runs().get(slot.key, dict(started=now.timestamp(), day=str(slot.day),
                                                 name=slot.name, record=record))
@@ -117,7 +117,7 @@ def run(store, slot, now, record=True):
                 continue
             try:
                 if channel == "email":
-                    send_email(store, digest)
+                    send_email(store, digest, sender_store=sender_store)
                 else:
                     send_telegram(store, digest, state.get("index", 0), progress=progress)
             except DeliveryError as exc:
@@ -139,12 +139,12 @@ def run(store, slot, now, record=True):
         _finish(store, slot, state, now)
 
 
-def send_now(store, record=True):
+def send_now(store, record=True, sender_store=None):
     now = datetime.now(UTC)
     slot = max((pair for pair in _schedule(store.load(), now) if pair[1] <= now),
                key=lambda pair: pair[1])[0]
     day = now.astimezone(ZoneInfo(store.load().timezone)).date()
-    run(store, Slot(slot.name, day, uuid4().hex), now, record=record)
+    run(store, Slot(slot.name, day, uuid4().hex), now, record=record, sender_store=sender_store)
 
 
 class Scheduler:
@@ -175,10 +175,11 @@ class Scheduler:
                     _notice(target, missed, state, now)
         for key, state in runs.items():
             if "finished" not in state and state.get("retry", 0) <= now.timestamp():
-                run(target, Slot(state["name"], date.fromisoformat(state["day"]), key), now)
+                run(target, Slot(state["name"], date.fromisoformat(state["day"]), key), now,
+                    sender_store=self.store)
         slot = due(settings, runs, now)
         if slot:
-            run(target, slot, now)
+            run(target, slot, now, sender_store=self.store)
 
     def _loop(self):
         while not self.stop_event.is_set():
