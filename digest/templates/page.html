@@ -113,12 +113,17 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 </details>{% endfor %}
 <article><h2>New topic</h2>{{ topic_form() }}</article>
 <article><h2>Shared topics</h2><p>Import a topic shared by someone else into your own account (you can edit it freely after importing).</p>
+<details style="margin:12px 0 0;padding:12px 16px"><summary>Browse shared topics ({{ shared_topics|length }})</summary>
 {% for st in shared_topics %}<hr><strong>{{ st.name }}</strong> <small>· shared by {{ st.author }}</small>
 <p>{{ st.note }}</p>
 {% if st.subtopics %}<p><small>Subtopics: {{ st.subtopics|join(', ') }}</small></p>{% endif %}
-<div class="actions"><form method="post">{{ fields('import_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="alt">Import</button></form>
+<div class="actions">
+{% if st.imported %}<button type="button" class="alt" disabled style="opacity:.65;cursor:default">Already imported</button>
+{% else %}<form method="post">{{ fields('import_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="alt">Import</button></form>{% endif %}
+<form method="post">{{ fields('hide_shared_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="alt">Hide</button></form>
 {% if is_admin or st.author == username %}<form method="post">{{ fields('delete_shared_topic') }}<input type="hidden" name="shared_id" value="{{ st.id }}"><button class="danger">Remove</button></form>{% endif %}</div>
-{% else %}<p>No shared topics yet. Click <strong>Share topic</strong> on any of your topics above.</p>{% endfor %}</article>
+{% else %}<p>No shared topics to show.</p>{% endfor %}</details>
+{% if hidden_shared_count %}<form method="post" style="margin-top:10px">{{ fields('unhide_shared_topics') }}<button class="alt">Show hidden ({{ hidden_shared_count }})</button></form>{% endif %}</article>
 {% elif page=='schedule' %}
 <h1>Schedule</h1><article><p>Changes apply to the next digest.</p>
 <form method="post">{{ fields('set_schedule') }}

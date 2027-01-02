@@ -204,6 +204,14 @@ def _action(app, form, username, store, links):
             "telegram": False,
         }))
         return f"Imported topic: {shared['name']}."
+    if action == "hide_shared_topic":
+        hidden = set(json.loads(store.get_secret("hidden_shared_topics") or "[]"))
+        hidden.add(int(form["shared_id"]))
+        store.set_secret("hidden_shared_topics", json.dumps(sorted(hidden)))
+        return "Shared topic hidden."
+    if action == "unhide_shared_topics":
+        store.set_secret("hidden_shared_topics", "[]")
+        return "Showing all shared topics."
     if action == "delete_shared_topic":
         ok = app.state.accounts.delete_shared_topic(int(form["shared_id"]), username)
         return "Removed shared topic." if ok else "Shared topic not found."
@@ -472,7 +480,14 @@ def create_app(store):
                 settings = user_store.load()
                 data.update(s=settings, flags=flags, runs=runs)
                 if page == "topics":
-                    data["shared_topics"] = accounts.list_shared_topics()
+                    hidden = set(json.loads(user_store.get_secret("hidden_shared_topics") or "[]"))
+                    owned = {t.name.casefold() for t in settings.topics}
+                    all_shared = app.state.accounts.list_shared_topics()
+                    data["shared_topics"] = [
+                        dict(st, imported=(st["name"].casefold() in owned))
+                        for st in all_shared if st["id"] not in hidden
+                    ]
+                    data["hidden_shared_count"] = sum(1 for st in all_shared if st["id"] in hidden)
                 if page == "ai":
                     providers = {}
                     if is_admin and flags["chatgpt_session"]:
