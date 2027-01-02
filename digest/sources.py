@@ -137,7 +137,7 @@ def _requests(topic, since):
     urls = {
         "huggingface_models": "https://huggingface.co/api/models?sort=createdAt&direction=-1&limit=50",
         "huggingface_papers": "https://huggingface.co/api/daily_papers",
-        "arxiv": f"https://export.arxiv.org/api/query?search_query=all:{q}&sortBy=submittedDate&max_results=40",
+        "arxiv": f"https://export.arxiv.org/api/query?search_query=all:{q}&sortBy=submittedDate&sortOrder=descending&max_results=20",
         "hacker_news": "https://news.ycombinator.com/rss",
         "federal_register": f"https://www.federalregister.gov/api/v1/documents.json?conditions[term]={q}",
     }

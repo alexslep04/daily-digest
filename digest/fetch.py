@@ -65,7 +65,7 @@ def get(url: str) -> bytes:
                 address = _public_ip(target.host)
                 if target.host in _paces:
                     _wait_pace(target.host)
-                    deadline = time.monotonic() + 15
+                    deadline = time.monotonic() + (30 if target.host == "export.arxiv.org" else 15)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise FetchError()
