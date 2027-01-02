@@ -218,7 +218,7 @@ hr{border:0;border-top:1px solid #d7dfda;margin:20px 0}.login{max-width:460px;ma
 </form></article>
 <article><h2>Users</h2>
 {% for u in users %}<hr><strong>{{ u.username }}</strong> · {{ u.topics }} topic{{ '' if u.topics == 1 else 's' }} · {{ 'Shared ChatGPT ON' if u.shared_ai else 'Own AI' }}
-<p>{% if u.last_run %}Last run: {{ u.last_run.day }} {{ u.last_run.name|title }} ({{ u.last_run.error or ('Done' if u.last_run.finished else 'Running') }}){% else %}No runs yet{% endif %}</p>
+<p>{% if u.last_run %}Last run: {{ u.last_run.day }} {{ u.last_run.name|title }} ({{ u.last_run.error or ('Skipped' if u.last_run.skipped else 'Done' if u.last_run.finished else 'Running') }}){% else %}No runs yet{% endif %}</p>
 <div class="actions"><form method="post">{{ fields('toggle_shared_ai') }}<input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="enabled" value="{{ '0' if u.shared_ai else '1' }}"><button class="alt">{{ 'Disable shared ChatGPT' if u.shared_ai else 'Enable shared ChatGPT' }}</button></form>
 <form method="post" data-confirm="Are you sure you want to delete {{ u.username }}?">{{ fields('delete_user') }}<input type="hidden" name="username" value="{{ u.username }}"><button class="danger">Delete user</button></form></div>
 {% else %}<p>No users yet.</p>{% endfor %}</article>
